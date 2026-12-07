@@ -1,4 +1,4 @@
-# Agent Machi
+successfully downloaded text file (SHA: 1f5df4b81f3aa0ef38c57558da99116745356ff1)# Agent Machi
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 ![Go](https://img.shields.io/badge/Go-00ADD8)
@@ -12,6 +12,10 @@ it renders your coding agents as residents of a small 3D Kamakura town, where
 each agent's location tells you its state at a glance. No dashboards to read,
 no panes to flip through. If someone is standing on the station platform, an
 agent needs you.
+
+## Hosted version
+
+Don't want to run the binary yourself? Claim a hosted town instead: sign in with GitHub at [machi.dev-eric.work](https://machi.dev-eric.work), pick a name, and your town is live at `<name>-machi.dev-eric.work` in under a minute. You get an ingest token for your reporter, with the same `/report` contract as the self-hosted binary. Towns are public to view; sign-in only guards the management page. Hosted towns are capped at 20 for now.
 
 ## Overview
 
