@@ -54,8 +54,9 @@ the status dashboard.
   roof color while present.
 - **Pan, zoom, and reset**: drag to pan, pinch or scroll to zoom, with a Reset
   view button.
-- **Legacy-friendly rendering**: static Canvas compositing with pre-rendered
-  art, redrawn only on changes or input, with a legacy browser build target.
+- **Legacy-friendly rendering**: pre-rendered Canvas art over a cached static
+  background, with capped 15 fps walking and ambient animation that pauses when
+  the tab is hidden, and a legacy browser build target.
 
 ## Quick Start
 
@@ -267,10 +268,12 @@ exits `2`).
 
 The binary connects to Herdr's Unix socket API and keeps a live table of
 agents and their states. State changes are pushed to the page as server-sent
-events, and the page polls `/snapshot` as a fallback; the Canvas resort redraws
-on state changes, asset readiness, add/remove, pan/zoom, resize, and highlight.
-Every event is also appended to a JSONL log on disk, which is what the Log panel
-reads back after a reload. Protocol notes from reverse-engineering the Herdr
+events, and the page polls `/snapshot` as a fallback. The Canvas resort redraws
+on state changes, asset readiness, add/remove, pan/zoom, resize, and highlight,
+and animates walking, waves, swimming, and hammock rest at no more than 15 fps
+while the tab is visible. Every event is also appended to a JSONL log on disk,
+which is what the Log panel reads back after a reload. Protocol notes from
+reverse-engineering the Herdr
 0.9.5 socket API live in `docs/herdr-schema-notes.md`.
 
 ## Development

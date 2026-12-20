@@ -12,6 +12,16 @@ import villaPurple from "../assets/resort/villa-purple.png";
 import villaRed from "../assets/resort/villa-red.png";
 import villaTeal from "../assets/resort/villa-teal.png";
 import villaYellow from "../assets/resort/villa-yellow.png";
+import {
+  FRAME_INTERVAL_MS,
+  WAVE_SPEED,
+  advanceMotion,
+  residentPhase,
+  residentPose,
+  shouldAdvanceFrame,
+  syncMotions,
+  type ResidentMotion,
+} from "./animation.ts";
 import { resolveDisplayName } from "./display.ts";
 import {
   BEACH_HEIGHT,
@@ -79,6 +89,16 @@ export class ResortRenderer {
   private cssHeight = 1;
   private backingWidth = 1;
   private backingHeight = 1;
+  private readonly scene: HTMLCanvasElement;
+  private readonly sceneCtx: CanvasRenderingContext2D;
+  private backgroundDirty = true;
+  private waveTile: HTMLCanvasElement | null = null;
+  private readonly motions = new Map<string, ResidentMotion>();
+  private readonly phases = new Map<string, number>();
+  private time = 0;
+  private lastFrameTime = 0;
+  private timerId: number | null = null;
+  private frames = 0;
   private layout: ResortLayout;
   private currentKey = "";
   private view: ViewState = { scale: 1, offsetX: 0, offsetY: 0 };
@@ -102,12 +122,18 @@ export class ResortRenderer {
     const ctx = this.canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D unavailable");
     this.ctx = ctx;
+    this.scene = document.createElement("canvas");
+    const sceneCtx = this.scene.getContext("2d");
+    if (!sceneCtx) throw new Error("Canvas 2D unavailable");
+    this.sceneCtx = sceneCtx;
     this.layout = layoutResort(state.getResidents());
+    syncMotions(this.motions, this.layout);
     this.loadImages();
     this.bindInput();
     state.onRosterChange(() => this.sync());
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => this.resize());
+    document.addEventListener("visibilitychange", () => this.onVisibilityChange());
     this.resize();
   }
   resetView(): void {
@@ -118,19 +144,74 @@ export class ResortRenderer {
       this.layout.height,
       this.layout.residents.length,
     );
+    this.backgroundDirty = true;
     this.draw();
   }
   getResidentScreenPoints(): { paneId: string; x: number; y: number }[] {
-    return this.layout.residents.map((resident) => ({
-      paneId: resident.paneId,
-      x: this.view.offsetX + resident.x * this.view.scale,
-      y: this.view.offsetY + resident.y * this.view.scale,
-    }));
+    return this.layout.residents.map((resident) => {
+      const motion = this.motions.get(resident.paneId);
+      const x = motion ? motion.x : resident.x;
+      const y = motion ? motion.y : resident.y;
+      return {
+        paneId: resident.paneId,
+        x: this.view.offsetX + x * this.view.scale,
+        y: this.view.offsetY + y * this.view.scale,
+      };
+    });
+  }
+  private onVisibilityChange(): void {
+    if (document.hidden) {
+      if (this.timerId !== null) window.clearTimeout(this.timerId);
+      this.timerId = null;
+      this.lastFrameTime = 0;
+      return;
+    }
+    this.lastFrameTime = 0;
+    this.requestFrame();
+  }
+  private requestFrame(): void {
+    if (this.timerId !== null || document.hidden) return;
+    const now = performance.now();
+    if (this.lastFrameTime === 0) this.lastFrameTime = now;
+    const wait = Math.max(0, FRAME_INTERVAL_MS - (now - this.lastFrameTime));
+    this.timerId = window.setTimeout(this.onFrame, wait);
+  }
+  private readonly onFrame = (): void => {
+    this.timerId = null;
+    if (document.hidden) {
+      this.lastFrameTime = 0;
+      return;
+    }
+    const now = performance.now();
+    if (!shouldAdvanceFrame(this.lastFrameTime, now)) {
+      this.requestFrame();
+      return;
+    }
+    const dt = Math.min(0.25, Math.max(0, (now - this.lastFrameTime) / 1000));
+    this.lastFrameTime = now;
+    this.time += dt;
+    this.advance(dt);
+    this.render();
+    this.requestFrame();
+  };
+  private advance(dt: number): void {
+    for (const motion of this.motions.values()) {
+      if (!this.isVisible(motion.x, motion.y, motion.placed.width, motion.placed.height)) continue;
+      advanceMotion(motion, dt);
+    }
+  }
+  private isVisible(x: number, y: number, width: number, height: number): boolean {
+    const left = this.view.offsetX + (x - width / 2) * this.view.scale;
+    const right = this.view.offsetX + (x + width / 2) * this.view.scale;
+    const top = this.view.offsetY + (y - height / 2) * this.view.scale;
+    const bottom = this.view.offsetY + (y + height / 2) * this.view.scale;
+    return right >= 0 && left <= this.cssWidth && bottom >= 0 && top <= this.cssHeight;
   }
   private loadImages(): void {
     const loaded = (): void => {
       this.readyAssets += 1;
       if (this.readyAssets === this.totalAssets) this.canvas.dataset.assets = "ready";
+      this.backgroundDirty = true;
       this.draw();
     };
     for (const color of Object.keys(ROOF_URLS) as RoofColor[]) {
@@ -189,6 +270,7 @@ export class ResortRenderer {
     this.canvas.style.width = "100%";
     this.canvas.style.height = "100%";
     this.layout = layoutResort(this.state.getResidents());
+    syncMotions(this.motions, this.layout);
     this.currentKey = layoutKey(this.layout);
     this.view = defaultView(
       this.cssWidth,
@@ -197,11 +279,13 @@ export class ResortRenderer {
       this.layout.height,
       this.layout.residents.length,
     );
+    this.backgroundDirty = true;
     this.updateHint();
     this.draw();
   }
   private sync(): void {
     this.layout = layoutResort(this.state.getResidents());
+    syncMotions(this.motions, this.layout);
     const key = layoutKey(this.layout);
     const count = this.layout.residents.length;
     if (key !== this.currentKey) {
@@ -221,6 +305,7 @@ export class ResortRenderer {
       };
     }
     this.revealHighlighted();
+    this.backgroundDirty = true;
     this.updateHint();
     this.draw();
   }
@@ -305,6 +390,7 @@ export class ResortRenderer {
           this.layout.height,
           this.layout.residents.length,
         );
+        this.backgroundDirty = true;
         this.draw();
       },
       { passive: false },
@@ -349,6 +435,7 @@ export class ResortRenderer {
               this.layout.height,
               this.layout.residents.length,
             );
+            this.backgroundDirty = true;
             this.draw();
           }
           this.pinchDistance = distance;
@@ -404,13 +491,19 @@ export class ResortRenderer {
       this.layout.height,
       this.layout.residents.length,
     );
+    this.backgroundDirty = true;
     this.draw();
   }
   private draw(): void {
+    if (document.hidden) return;
+    this.render();
+    this.requestFrame();
+  }
+  private render(): void {
+    if (this.backgroundDirty) this.renderBackground();
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = "#16191d";
-    ctx.fillRect(0, 0, this.backingWidth, this.backingHeight);
+    ctx.drawImage(this.scene, 0, 0);
     ctx.setTransform(
       this.backingWidth / this.cssWidth,
       0,
@@ -430,43 +523,40 @@ export class ResortRenderer {
     ctx.save();
     ctx.translate(this.view.offsetX, this.view.offsetY);
     ctx.scale(this.view.scale, this.view.scale);
-    this.drawPaths(layout.rows, villaBottom);
-    for (const cell of layout.cells) {
-      const image = this.roofs[cell.color];
-      if (isReady(image)) {
-        ctx.drawImage(image, cell.x, cell.y, TILE_WIDTH, TILE_HEIGHT);
-      }
-    }
-    if (isReady(this.stripImages.plaza)) {
-      ctx.drawImage(this.stripImages.plaza, 0, plazaTop, WORLD_WIDTH, PLAZA_HEIGHT);
-    }
-    if (isReady(this.stripImages.beach)) {
-      ctx.drawImage(this.stripImages.beach, 0, beachTop, WORLD_WIDTH, BEACH_HEIGHT);
-    }
-    const ordered = [...layout.residents].sort((a, b) => a.y - b.y || a.plot - b.plot);
-    for (const resident of ordered) {
+    this.drawWaves(beachTop);
+    const entries = layout.residents
+      .map((resident) => ({ resident, motion: this.motions.get(resident.paneId) }))
+      .filter((entry): entry is { resident: PlacedResident; motion: ResidentMotion } => !!entry.motion)
+      .sort((a, b) => a.motion.y - b.motion.y || a.resident.plot - b.resident.plot);
+    for (const { resident, motion } of entries) {
       const image = this.sprites[resident.sprite];
       if (!isReady(image)) continue;
-      ctx.drawImage(
-        image,
-        resident.x - resident.width / 2,
-        resident.y - resident.height / 2,
-        resident.width,
-        resident.height,
-      );
+      if (!this.isVisible(motion.x, motion.y, resident.width, resident.height)) continue;
+      const phase = this.phases.get(resident.paneId) ??
+        this.phases.set(resident.paneId, residentPhase(resident.paneId)).get(resident.paneId)!;
+      const pose = residentPose(resident.status, this.time, phase, motion);
+      ctx.save();
+      ctx.globalAlpha = pose.alpha;
+      ctx.translate(motion.x + pose.dx, motion.y + pose.dy);
+      if (pose.rotation) ctx.rotate(pose.rotation);
+      ctx.scale(pose.flip, 1);
+      ctx.drawImage(image, -resident.width / 2, -resident.height / 2, resident.width, resident.height);
+      ctx.restore();
     }
     let highlightedResident: PlacedResident | null = null;
     if (highlighted) {
-      highlightedResident =
-        layout.residents.find((resident) => resident.paneId === highlighted) ?? null;
-      if (highlightedResident) {
+      const entry = entries.find((item) => item.resident.paneId === highlighted);
+      if (entry) {
+        highlightedResident = entry.resident;
+        const motion = entry.motion;
         const padding = 8 / this.view.scale;
+        ctx.globalAlpha = 1;
         ctx.strokeStyle = "#ffe066";
         ctx.lineWidth = 4 / this.view.scale;
         ctx.setLineDash([8 / this.view.scale, 5 / this.view.scale]);
         ctx.strokeRect(
-          highlightedResident.x - highlightedResident.width / 2 - padding,
-          highlightedResident.y - highlightedResident.height / 2 - padding,
+          motion.x - highlightedResident.width / 2 - padding,
+          motion.y - highlightedResident.height / 2 - padding,
           highlightedResident.width + padding * 2,
           highlightedResident.height + padding * 2,
         );
@@ -475,10 +565,11 @@ export class ResortRenderer {
     }
     ctx.restore();
     if (highlightedResident) {
+      const motion = this.motions.get(highlightedResident.paneId)!;
       const row = this.state.getRoster().find((entry) => entry.pane_id === highlightedResident!.paneId);
       const name = row ? resolveDisplayName(row) : highlightedResident.paneId;
-      const screenX = this.view.offsetX + highlightedResident.x * this.view.scale;
-      const screenY = this.view.offsetY + highlightedResident.y * this.view.scale;
+      const screenX = this.view.offsetX + motion.x * this.view.scale;
+      const screenY = this.view.offsetY + motion.y * this.view.scale;
       const padding = 6;
       ctx.font = "600 13px ui-monospace, SFMono-Regular, Menlo, monospace";
       const textWidth = ctx.measureText(name).width;
@@ -497,10 +588,80 @@ export class ResortRenderer {
       ctx.textBaseline = "middle";
       ctx.fillText(name, left + 7, top + boxHeight / 2 + 1);
     }
+    this.frames += 1;
+    (this.canvas as HTMLCanvasElement & { __frames?: number }).__frames = this.frames;
+  }
+  private renderBackground(): void {
+    if (this.scene.width !== this.backingWidth) this.scene.width = this.backingWidth;
+    if (this.scene.height !== this.backingHeight) this.scene.height = this.backingHeight;
+    const ctx = this.sceneCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#16191d";
+    ctx.fillRect(0, 0, this.backingWidth, this.backingHeight);
+    ctx.setTransform(
+      this.backingWidth / this.cssWidth,
+      0,
+      0,
+      this.backingHeight / this.cssHeight,
+      0,
+      0,
+    );
+    ctx.imageSmoothingEnabled = false;
+    const layout = this.layout;
+    const villaBottom = villaGridHeight(layout.rows);
+    const plazaTop = villaBottom;
+    const beachTop = plazaTop + PLAZA_HEIGHT;
+    ctx.save();
+    ctx.translate(this.view.offsetX, this.view.offsetY);
+    ctx.scale(this.view.scale, this.view.scale);
+    this.drawPaths(ctx, layout.rows, villaBottom);
+    for (const cell of layout.cells) {
+      const image = this.roofs[cell.color];
+      if (isReady(image)) {
+        ctx.drawImage(image, cell.x, cell.y, TILE_WIDTH, TILE_HEIGHT);
+      }
+    }
+    if (isReady(this.stripImages.plaza)) {
+      ctx.drawImage(this.stripImages.plaza, 0, plazaTop, WORLD_WIDTH, PLAZA_HEIGHT);
+    }
+    if (isReady(this.stripImages.beach)) {
+      ctx.drawImage(this.stripImages.beach, 0, beachTop, WORLD_WIDTH, BEACH_HEIGHT);
+    }
+    ctx.restore();
+    this.backgroundDirty = false;
+  }
+  private drawWaves(beachTop: number): void {
+    const beach = this.stripImages.beach;
+    if (!isReady(beach)) return;
+    if (!this.waveTile) {
+      const SW = 320;
+      const SH = 18;
+      const tile = document.createElement("canvas");
+      tile.width = SW * 2;
+      tile.height = SH;
+      const tileCtx = tile.getContext("2d");
+      if (!tileCtx) return;
+      tileCtx.imageSmoothingEnabled = false;
+      tileCtx.drawImage(beach, 150, 168, SW, SH, 0, 0, SW, SH);
+      tileCtx.save();
+      tileCtx.translate(SW * 2, 0);
+      tileCtx.scale(-1, 1);
+      tileCtx.drawImage(beach, 150, 168, SW, SH, 0, 0, SW, SH);
+      tileCtx.restore();
+      this.waveTile = tile;
+    }
+    const worldY = beachTop + (BEACH_HEIGHT * 168) / 186;
+    const worldH = (BEACH_HEIGHT * 18) / 186;
+    if (!this.isVisible(WORLD_WIDTH / 2, worldY + worldH / 2, WORLD_WIDTH, worldH)) return;
+    const tileWorldW = (WORLD_WIDTH * 640) / 1024;
+    const offset = (this.time * WAVE_SPEED) % tileWorldW;
+    const ctx = this.ctx;
+    for (let x = -offset; x < WORLD_WIDTH; x += tileWorldW) {
+      ctx.drawImage(this.waveTile, x, worldY, tileWorldW, worldH);
+    }
   }
 
-  private drawPaths(rows: number, villaBottom: number): void {
-    const ctx = this.ctx;
+  private drawPaths(ctx: CanvasRenderingContext2D, rows: number, villaBottom: number): void {
     const horizontal = this.stripImages.pathHorizontal;
     if (isReady(horizontal)) {
       const size = ROW_GAP;
