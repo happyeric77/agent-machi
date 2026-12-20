@@ -262,7 +262,7 @@ export function clampView(
   view: ViewState, vw: number, vh: number, worldW: number, worldH: number, residentCount: number,
 ): ViewState {
   const base = defaultView(vw, vh, worldW, worldH, residentCount);
-  const scale = clampNumber(view.scale, base.scale, base.scale * 8);
+  const scale = clampNumber(view.scale, base.scale, base.scale * 32);
   const scaledW = worldW * scale;
   const scaledH = worldH * scale;
   const offsetX =
@@ -337,7 +337,7 @@ export function focusView(view: ViewState, targetX: number, targetY: number, vw:
     destination.y / Math.max(1, targetY),
     (vh - destination.y) / Math.max(1, worldH - targetY),
   );
-  const scale = Math.min(needed, base.scale * 8);
+  const scale = Math.min(needed, base.scale * 32);
   const offsetX = destination.x - targetX * scale;
   const offsetY = destination.y - targetY * scale;
   return clampView({ scale, offsetX, offsetY }, vw, vh, worldW, worldH, residentCount);

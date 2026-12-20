@@ -15,10 +15,11 @@ export function startBridge(
     statusElement.textContent = text;
   };
   let snapshotSeq = 0;
-  let eventEpoch = 0;
+  let eventVersion = 0;
+  const paneVersions = new Map<string, number>();
   async function refreshSnapshot(): Promise<void> {
     const seq = ++snapshotSeq;
-    const epoch = eventEpoch;
+    const version = eventVersion;
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       const response = await Promise.race([
@@ -31,7 +32,23 @@ export function startBridge(
       const rows = (await response.json()) as AgentRow[];
       if (seq !== snapshotSeq) return;
       setStatus("online", "bridge: connected");
-      if (epoch === eventEpoch) state.applySnapshot(rows);
+      const current = new Map(state.getRoster().map((row) => [row.pane_id, row]));
+      const merged: AgentRow[] = [];
+      const seen = new Set<string>();
+      for (const row of rows ?? []) {
+        if (!row || typeof row.pane_id !== "string" || !row.pane_id) continue;
+        seen.add(row.pane_id);
+        const touched = (paneVersions.get(row.pane_id) ?? 0) > version;
+        const latest = current.get(row.pane_id);
+        if (!touched) merged.push(row);
+        else if (latest) merged.push(latest);
+      }
+      for (const [paneId, row] of current) {
+        if ((paneVersions.get(paneId) ?? 0) > version) {
+          if (!seen.has(paneId)) merged.push(row);
+        }
+      }
+      state.applySnapshot(merged);
     } catch {
       if (seq === snapshotSeq) setStatus("offline", "bridge: disconnected");
     } finally {
@@ -50,8 +67,9 @@ export function startBridge(
   };
   events.onmessage = (message) => {
     try {
-      state.applyEvent(JSON.parse(message.data) as BridgeEvent);
-      eventEpoch += 1;
+      const event = JSON.parse(message.data) as BridgeEvent;
+      state.applyEvent(event);
+      if (event?.pane_id) paneVersions.set(event.pane_id, ++eventVersion);
     } catch (error) {
       logLine(`bad bridge event: ${String(error)}`);
     }

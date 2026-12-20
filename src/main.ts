@@ -30,10 +30,10 @@ const bridgeUrl =
   (import.meta.env.DEV ? `http://${location.hostname}:8731` : location.origin);
 
 const state = new ResortState();
-const renderer = new ResortRenderer(app, state, viewHint);
-resetButton.addEventListener("click", () => renderer.resetView());
 new RosterPanel(state);
 new LogPanel(state, bridgeUrl);
+const renderer = new ResortRenderer(app, state, viewHint);
+resetButton.addEventListener("click", () => renderer.resetView());
 startBridge(state, bridgeUrl, statusElement);
 
 // Test hook for the acceptance harness: not part of the shipped page.

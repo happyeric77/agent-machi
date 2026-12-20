@@ -162,6 +162,7 @@ export class LogPanel {
     this.state.onEvent((event) => this.accept(event));
     this.state.onRosterChange(() => {
       if (this.historyLoaded) this.refreshNames();
+      if (this.state.getHighlighted() && !this.collapsed) this.setCollapsed(true);
     });
     void this.loadHistory(bridgeUrl);
     document.body.appendChild(this.root);

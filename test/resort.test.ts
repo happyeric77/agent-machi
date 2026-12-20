@@ -233,15 +233,25 @@ test("highlight focus moves a covered resident into the visible canvas area", ()
   assert.ok(!(nextX > panel.left && nextX < panel.right && nextY > panel.top && nextY < panel.bottom), "target is no longer covered");
 });
 
-test("tablet edge resident is visible when no expanded roster covers it", () => {
-  const layout = layoutResort(residents(Array(24).fill("idle")));
-  const target = layout.residents[4];
+test("tablet bottom swimmer clears panel headers after the log collapses", () => {
+  const layout = layoutResort(residents(Array(24).fill("done")));
+  const target = layout.residents[3];
   const view = defaultView(601, 898, layout.width, layout.height, 24);
-  const focused = focusView(view, target.x, target.y, 601, 898, [], layout.width, layout.height, 24);
+  const initialX = view.offsetX + target.x * view.scale;
+  const initialY = view.offsetY + target.y * view.scale;
+  assert.ok(initialX > 12 && initialX < 574 && initialY > 614 && initialY < 886, "precondition: swimmer starts under the expanded log");
+  const headers = [
+    { left: 267, top: 12, right: 589, bottom: 46 },
+    { left: 12, top: 852, right: 574, bottom: 886 },
+  ];
+  const focused = focusView(view, target.x, target.y, 601, 898, headers, layout.width, layout.height, 24);
   const x = focused.offsetX + target.x * focused.scale;
   const y = focused.offsetY + target.y * focused.scale;
   assert.ok(x >= 0 && x <= 601 && y >= 0 && y <= 898, "target stays on screen");
-  assert.ok(x >= 40 && x <= 561 && y >= 40 && y <= 858, "target stays clear of viewport edges");
+  for (const panel of headers) {
+    assert.ok(!(x > panel.left && x < panel.right && y > panel.top && y < panel.bottom), "target is clear of panel headers");
+  }
+  assert.ok(y + (target.height / 2) * focused.scale <= 852, "selected sprite clears the collapsed log header");
 });
 
 test("24 mixed residents are all distinct and visible in the fitted view", () => {
@@ -371,7 +381,7 @@ test("view pan and zoom stay clamped to the world and the legacy fit", () => {
     worldH,
     8,
   );
-  assert.ok(clamped.scale <= base.scale * 8 + 1e-9);
+  assert.ok(clamped.scale <= base.scale * 32 + 1e-9);
 });
 
 test("unknown and malformed statuses normalize to unknown; highlight only existing residents", () => {
