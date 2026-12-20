@@ -1,6 +1,5 @@
-import type { AgentRow, BridgeEvent, Director } from "./director.ts";
+import type { BridgeEvent, ResortState } from "./resort.ts";
 import { resolveDisplayName } from "./display.ts";
-import { lookFor } from "./characters.ts";
 import { statusColor } from "./status.ts";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -17,8 +16,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string): H
   return element;
 }
 
-function formatName(role: string | null, displayName: string): string {
-  return role ? `${role} (${displayName})` : displayName;
+function clear(element: Element): void {
+  while (element.firstChild) element.removeChild(element.firstChild);
 }
 
 function durationSince(iso: string): string {
@@ -42,14 +41,16 @@ export class RosterPanel {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private collapsed = false;
 
-  constructor(private readonly director: Director) {
-    this.root.append(this.toggle, this.list, this.note);
+  constructor(private readonly state: ResortState) {
+    this.root.appendChild(this.toggle);
+    this.root.appendChild(this.list);
+    this.root.appendChild(this.note);
     this.toggle.type = "button";
     this.toggle.addEventListener("click", () => this.setCollapsed(!this.collapsed));
-    this.director.onRosterChange(() => this.render());
+    this.state.onRosterChange(() => this.render());
     this.render();
     setInterval(() => this.tickDurations(), 1000);
-    document.body.append(this.root);
+    document.body.appendChild(this.root);
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -60,18 +61,17 @@ export class RosterPanel {
   }
 
   private updateHeader(): void {
-    this.toggle.replaceChildren(
-      document.createTextNode("Agents "),
-      this.count,
-      document.createTextNode(this.collapsed ? " ▸" : " ▾"),
-    );
+    clear(this.toggle);
+    this.toggle.appendChild(document.createTextNode("Agents "));
+    this.toggle.appendChild(this.count);
+    this.toggle.appendChild(document.createTextNode(this.collapsed ? " ▸" : " ▾"));
   }
 
   private render(): void {
-    const rows = this.director.getRoster();
+    const rows = this.state.getRoster();
     this.count.textContent = `(${rows.length})`;
     this.updateHeader();
-    this.list.replaceChildren();
+    clear(this.list);
     this.durations.clear();
 
     for (const row of rows) {
@@ -79,16 +79,10 @@ export class RosterPanel {
       item.type = "button";
       item.dataset.status = row.agent_status;
 
-      const look = lookFor(row.pane_id);
-      const role = look.torso.name;
       const top = el("span", "roster-top");
-      const badge = el("span", "role-badge");
-      badge.textContent = role;
-      badge.style.color = look.torso.hex;
-      badge.style.background = `${look.torso.hex}33`;
       const name = el("span", "roster-name");
-      name.textContent = formatName(role, resolveDisplayName(row));
-      top.append(badge, name);
+      name.textContent = resolveDisplayName(row);
+      top.appendChild(name);
 
       const meta = el("span", "roster-meta");
       const dot = el("span", "status-dot");
@@ -100,31 +94,33 @@ export class RosterPanel {
       const duration = el("span", "status-duration");
       duration.textContent = durationSince(row.status_since);
       this.durations.set(row.pane_id, duration);
-      meta.append(dot, status, duration);
+      meta.appendChild(dot);
+      meta.appendChild(status);
+      meta.appendChild(duration);
 
       const sub = el("span", "roster-sub");
       const agent = el("span", "");
       agent.textContent = row.agent ?? "agent ?";
-      const home = el("span", "");
-      const assigned = this.director.getHome(row.pane_id);
-      home.textContent = assigned ? `Home ${assigned}` : "Houseless";
-      sub.append(agent, home);
+      sub.appendChild(agent);
 
-      item.append(top, meta, sub);
+      item.appendChild(top);
+      item.appendChild(meta);
+      item.appendChild(sub);
       item.addEventListener("click", () => {
-        const highlighted = this.director.highlight(row.pane_id);
+        this.setCollapsed(true);
+        const highlighted = this.state.highlight(row.pane_id);
         this.showNote(
           highlighted
-            ? `Located ${role ?? resolveDisplayName(row)}`
-            : `${resolveDisplayName(row)} has no character`,
+            ? `Located ${resolveDisplayName(row)}`
+            : `${resolveDisplayName(row)} is not in the resort`,
         );
       });
-      this.list.append(item);
+      this.list.appendChild(item);
     }
   }
 
   private tickDurations(): void {
-    for (const row of this.director.getRoster()) {
+    for (const row of this.state.getRoster()) {
       const element = this.durations.get(row.pane_id);
       if (element) element.textContent = durationSince(row.status_since);
     }
@@ -154,20 +150,22 @@ export class LogPanel {
   private stickToBottom = true;
   private static readonly MAX_ENTRIES = 500;
 
-  constructor(private readonly director: Director, bridgeUrl: string) {
-    this.root.append(this.toggle, this.list);
+  constructor(private readonly state: ResortState, bridgeUrl: string) {
+    this.root.appendChild(this.toggle);
+    this.root.appendChild(this.list);
     this.toggle.type = "button";
     this.toggle.addEventListener("click", () => this.setCollapsed(!this.collapsed));
     this.list.addEventListener("scroll", () => {
       this.stickToBottom =
         this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 24;
     });
-    this.director.onEvent((event) => this.accept(event));
-    this.director.onRosterChange(() => {
+    this.state.onEvent((event) => this.accept(event));
+    this.state.onRosterChange(() => {
       if (this.historyLoaded) this.refreshNames();
+      if (this.state.getHighlighted() && !this.collapsed) this.setCollapsed(true);
     });
     void this.loadHistory(bridgeUrl);
-    document.body.append(this.root);
+    document.body.appendChild(this.root);
   }
 
   private setCollapsed(collapsed: boolean): void {
@@ -179,11 +177,10 @@ export class LogPanel {
 
   private updateHeader(): void {
     this.count.textContent = `(${this.entries.length})`;
-    this.toggle.replaceChildren(
-      document.createTextNode("Log "),
-      this.count,
-      document.createTextNode(this.collapsed ? " ▸" : " ▾"),
-    );
+    clear(this.toggle);
+    this.toggle.appendChild(document.createTextNode("Log "));
+    this.toggle.appendChild(this.count);
+    this.toggle.appendChild(document.createTextNode(this.collapsed ? " ▸" : " ▾"));
   }
 
   private async loadHistory(bridgeUrl: string): Promise<void> {
@@ -201,14 +198,14 @@ export class LogPanel {
   }
 
   private accept(event: BridgeEvent): void {
-    if (!event?.pane_id || !event.at) return;
+    if (!event || !event.pane_id || !event.at) return;
     if (!this.historyLoaded) {
       this.pending.push(event);
       return;
     }
     if (!this.add(event)) return;
     const stick = this.stickToBottom;
-    this.list.append(this.renderEntry(event));
+    this.list.appendChild(this.renderEntry(event));
     this.updateHeader();
     if (stick) this.list.scrollTop = this.list.scrollHeight;
   }
@@ -221,15 +218,15 @@ export class LogPanel {
     if (this.entries.length > LogPanel.MAX_ENTRIES) {
       const removed = this.entries.shift();
       if (removed) this.known.delete(`${removed.pane_id}|${removed.status}|${removed.at}`);
-      this.list.firstElementChild?.remove();
+      if (this.list.firstElementChild) this.list.removeChild(this.list.firstElementChild);
     }
     return true;
   }
 
   private renderAll(): void {
     this.lastStatus.clear();
-    this.list.replaceChildren();
-    for (const event of this.entries) this.list.append(this.renderEntry(event));
+    clear(this.list);
+    for (const event of this.entries) this.list.appendChild(this.renderEntry(event));
     this.updateHeader();
     if (this.stickToBottom) this.list.scrollTop = this.list.scrollHeight;
   }
@@ -238,12 +235,7 @@ export class LogPanel {
     const nodes = this.list.children;
     for (let index = 0; index < this.entries.length && index < nodes.length; index += 1) {
       const name = nodes[index].querySelector(".log-name");
-      if (name) {
-        name.textContent = formatName(
-          this.director.getRole(this.entries[index].pane_id),
-          resolveDisplayName(this.entries[index]),
-        );
-      }
+      if (name) name.textContent = resolveDisplayName(this.entries[index]);
     }
   }
 
@@ -258,10 +250,7 @@ export class LogPanel {
       : parsed.toLocaleTimeString("en-GB", { hour12: false });
 
     const name = el("span", "log-name");
-    name.textContent = formatName(
-      this.director.getRole(event.pane_id),
-      resolveDisplayName(event),
-    );
+    name.textContent = resolveDisplayName(event);
 
     const change = el("span", "log-change");
     change.style.color = statusColor(event.status);
@@ -272,7 +261,9 @@ export class LogPanel {
         : `detected · ${event.status}`;
     this.lastStatus.set(event.pane_id, event.status);
 
-    item.append(time, name, change);
+    item.appendChild(time);
+    item.appendChild(name);
+    item.appendChild(change);
     return item;
   }
 }

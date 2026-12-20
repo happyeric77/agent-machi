@@ -5,13 +5,12 @@ successfully downloaded text file (SHA: 1f5df4b81f3aa0ef38c57558da99116745356ff1
 ![Platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 ![Herdr](https://img.shields.io/badge/Herdr-0.9.5-orange)
 
-**In the office when working. At the station when blocked. On the beach when idle.**
+**At the desk when working. In a hammock when idle. At reception when blocked. In the sea when done.**
 
 Agent Machi is a single-binary visual companion for [Herdr](https://herdr.dev):
-it renders your coding agents as residents of a small 3D Kamakura town, where
+it renders your coding agents as residents of a 2D Canvas beach resort, where
 each agent's location tells you its state at a glance. No dashboards to read,
-no panes to flip through. If someone is standing on the station platform, an
-agent needs you.
+no panes to flip through.
 
 ## Hosted version
 
@@ -19,45 +18,44 @@ Don't want to run the binary yourself? Claim a hosted town instead: sign in with
 
 ## Overview
 
-<img width="900" alt="Agent Machi town: one agent works inside an office with a lit sign, one waits on the station platform because it is blocked, and one rests on the beach" src="assets/poster.png" />
-
 Herdr agents work in panes, and panes hide each other. An agent can sit blocked
 on a question for an hour while you look at another tab. The state exists, but
 nothing in the room shows it.
 
-Agent Machi turns that state into a place. Each agent gets a character and an
-office in the town. Working agents are inside, with their office sign lit. The
-moment one gets blocked, it walks out and waits for you on the station platform.
-When it finishes, its sign grows a pulsing green check until you look at it. Idle
-agents go down to the beach.
+Agent Machi turns that state into a place. Each resident gets a villa in the
+resort. Working residents type at their villa desk; idle residents rest in the
+hammock. Blocked residents wait at the central reception desk with a question
+mark, and finished residents swim in the sea. The distribution of residents is
+the status dashboard.
 
-| Herdr state | Where the agent is |
+| State | Where the resident is |
 | --- | --- |
-| `working` | Inside its office, sign lit |
-| `blocked` | On the station platform, waiting for you, pulsing yellow **!** above its name |
-| `done` | Inside its office, sign lit, with a pulsing green check |
-| `idle` | On the beach |
-| `unknown` | Stays where it was |
+| `working` | At its villa desk, typing |
+| `idle` | In its villa hammock, resting |
+| `blocked` | At the central reception desk with a `?` |
+| `done` | In the sea with a swim ring |
+| `unknown` | In the hammock with a grey `?` |
 
 ## Features
 
-- **State you can read from across the room**: location, sign lamps, and badges
-  carry the information. The town is the status page.
-- **Single binary, zero arguments**: the Go binary embeds the town and talks to
-  Herdr itself. Run it and your browser opens on the town. No Node, no build
+- **State you can read from across the room**: resident positions and sprites
+  carry the information. The resort is the status page.
+- **Single binary, zero arguments**: the Go binary embeds the resort and talks to
+  Herdr itself. Run it and your browser opens on the resort. No Node, no build
   step, no config file.
 - **Nothing leaves your machine**: the binary reads Herdr's local Unix socket
   and serves the page locally. No accounts, no cloud, no telemetry.
-- **Roster and Log**: every agent with its state, how long it has been in it,
-  and its office; plus an event Log that survives page reloads.
-- **Names you can map**: signs read `Amber Office`; the roster shows
-  `Amber (agent-machi)`, character first, project in parentheses.
-- **A full town**: up to 24 agents drawn as characters, each with its own
-  silhouette and colours worked out from its id. Agents beyond the 24th still
-  appear in the roster and the Log.
-- **Full camera control**: orbit, zoom, and pan, with a Reset view button.
-- **Trailer mode**: add `?trailer=1` to hide the panels and play a fixed
-  wide-to-close camera orbit around the town.
+- **Roster and Log**: every resident with its state and how long it has been in
+  it, plus an event Log that survives page reloads. Click a roster row to
+  highlight that resident in the resort.
+- **A full resort**: 1-24 residents fit on one screen, with reception and sea
+  spots sized so every resident stays visible. Beyond 24, rows extend and the
+  view can be panned and zoomed. Residents keep their logical villa plot and
+  roof color while present.
+- **Pan, zoom, and reset**: drag to pan, pinch or scroll to zoom, with a Reset
+  view button.
+- **Legacy-friendly rendering**: static Canvas compositing with pre-rendered
+  art, redrawn only on changes or input, with a legacy browser build target.
 
 ## Quick Start
 
@@ -166,15 +164,9 @@ One JSON object, at most 8 KiB, no unknown fields, and no trailing data.
 `source` and `id` together identify the resident: its pane id is
 `ext:<source>:<id>`, and two sources may use the same id. The Roster display
 name falls back from the trimmed `name` to the trimmed `agent` to the pane id,
-and duplicate display names get a numeric suffix. Up to 24 residents are drawn
-as characters at a time, each with its own look; agents beyond the 24th appear
-in the Roster and the Log only. Name tags are drawn while the town holds eight
-residents or fewer, and for whichever resident is highlighted from the Roster;
-above that they would overlap into a single band and hide the characters. The
-first seven to arrive get the authored houses and an office sign reading their
-character name, for example `Amber Office`, never the reported name; everyone
-else works from the work area and is labelled `Houseless` in the Roster. A
-resident gives its house up when it leaves.
+and duplicate display names get a numeric suffix. Every resident is drawn in
+the resort; with more than 24, additional rows can be reached by panning and
+zooming.
 
 Response:
 
@@ -275,22 +267,21 @@ exits `2`).
 
 The binary connects to Herdr's Unix socket API and keeps a live table of
 agents and their states. State changes are pushed to the page as server-sent
-events; the page plans each character's walk through the town (station, offices,
-beach) on a route graph and animates it. Every event is also appended to a
-JSONL log on disk, which is what the Log panel reads back after a reload.
-Protocol notes from reverse-engineering the Herdr 0.9.5 socket API live in
-`docs/herdr-schema-notes.md`.
+events, and the page polls `/snapshot` as a fallback; the Canvas resort redraws
+on state changes, asset readiness, add/remove, pan/zoom, resize, and highlight.
+Every event is also appended to a JSONL log on disk, which is what the Log panel
+reads back after a reload. Protocol notes from reverse-engineering the Herdr
+0.9.5 socket API live in `docs/herdr-schema-notes.md`.
 
 ## Development
 
-The web frontend is Vite + Three.js under `src/`; the original Node bridge is
-kept in `tools/herdr-bridge/` as the reference implementation and for scripted
-FAKE scenarios used in tests and demos:
+The web frontend is Vite + TypeScript with a 2D Canvas renderer under `src/`;
+the original Node bridge is kept in `tools/herdr-bridge/` as the reference
+implementation and for scripted FAKE scenarios used in tests and demos:
 
 ```sh
 npm install
 npm run bridge:fake   # scripted agents, no Herdr needed
-FAKE_SCENARIO=trailer npm run bridge:fake   # opening scene for ?trailer=1
 npm run dev           # http://localhost:5173
 ```
 
