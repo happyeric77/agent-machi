@@ -3,7 +3,6 @@
 # report` through every status, then --remove and TTL expiry. Asserts on
 # /snapshot, /events, /log and /health, plus the CLI's error exits.
 #
-# E2E_SCREENSHOT=1  capture the two residents and their office signs
 # E2E_REAL_TTL=1    wait out the default 15-minute expiry in real time
 set -euo pipefail
 
@@ -230,20 +229,6 @@ assert events[0]["pane_id"]=="ext:ci:shortlived" and events[0]["status"]=="worki
 assert events[1]["pane_id"]=="ext:ci:sentinel", events
 PY
 cleanup
-
-if [[ "${E2E_SCREENSHOT:-0}" == "1" ]]; then
-  echo "== screenshot: two external residents at their offices"
-  rm -f "$tmp/events.jsonl"
-  start_bridge "$TTL"
-  must_report POST ci build working
-  must_report POST ci test working
-  [[ "$(snapshot_status ci build)" == "working" ]] || fail "build missing before capture"
-  [[ "$(snapshot_status ci test)" == "working" ]] || fail "test missing before capture"
-  node "$(dirname "$0")/e2e-ingest-screenshot.mjs" \
-    "http://127.0.0.1:${PORT}/" "${E2E_SCREENSHOT_PATH:-$tmp/ingest-town.png}" || fail "screenshot capture failed"
-  echo "screenshot: ${E2E_SCREENSHOT_PATH:-$tmp/ingest-town.png}"
-  cleanup
-fi
 
 echo "== phase 3: unreadable bridge states exit non-zero with a hint"
 HOST=127.0.0.1 PORT="$PORT" \

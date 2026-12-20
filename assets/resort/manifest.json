@@ -1,0 +1,56 @@
+{
+  "villaTile": {
+    "size": [
+      408,
+      272
+    ],
+    "colors": [
+      "teal",
+      "red",
+      "yellow",
+      "purple",
+      "green"
+    ],
+    "deskAnchor": [
+      0.36,
+      0.62
+    ],
+    "hammockAnchor": [
+      0.74,
+      0.62
+    ],
+    "residentHeightRatio": 0.44
+  },
+  "plazaStrip": {
+    "file": "plaza-strip.png",
+    "receptionAnchor": [
+      0.5,
+      0.45
+    ],
+    "grid24": "6x4 spots centered on reception"
+  },
+  "beachStrip": {
+    "file": "beach-strip.png",
+    "seaAnchorY": 0.82,
+    "grid24": "12x2 spots along sea band"
+  },
+  "sprites": {
+    "working": "resident-working.png",
+    "idle": "resident-idle.png",
+    "blocked": "resident-blocked.png",
+    "done": "resident-done.png",
+    "unknown": "resident-unknown.png"
+  },
+  "layout": "Rows of 5 villa tiles (408x272 each, cycle colors), then plaza strip, then beach strip; strips span full row width (scale x). Add villa rows for >10 residents; pan/zoom beyond 24.",
+  "source": "Cropped from the approved golden-sample background and sprite sheet; no procedural art.",
+  "walking": {
+    "columnGapPx": 72,
+    "rowGapPx": 56,
+    "lanes": "Vertical stone-path lanes run in every column gap from villa rows down to plaza; horizontal lane in each row gap. Resident route: desk/hammock -> villa front door (tile bottom center) -> nearest vertical lane -> plaza -> beach path -> sea. No walking through villa tiles or hedges.",
+    "pathTiles": [
+      "path-vertical.png",
+      "path-horizontal.png"
+    ],
+    "note": "Slice 1 static layout must already reserve the gaps/lanes so slice 2 walking needs no relayout."
+  }
+}

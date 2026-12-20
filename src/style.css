@@ -8,7 +8,22 @@ body {
 
 #app {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+#resort-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+#resort-canvas.is-dragging {
+  cursor: grabbing;
 }
 
 #bridge-status {
@@ -27,10 +42,10 @@ body {
   background: rgba(120, 32, 24, 0.85);
 }
 
-#camera-ui {
+#view-ui {
   position: fixed;
+  top: 46px;
   left: 12px;
-  bottom: 292px;
   z-index: 10;
   display: flex;
   align-items: center;
@@ -76,14 +91,16 @@ body {
 .roster {
   top: 12px;
   right: 12px;
-  width: min(320px, calc(100vw - 24px));
+  width: 320px;
+  max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
 }
 
 .log-panel {
   bottom: 12px;
   left: 12px;
-  width: min(560px, calc(100vw - 24px));
+  width: 560px;
+  max-width: calc(100vw - 24px);
   max-height: 270px;
 }
 
@@ -153,16 +170,6 @@ body {
   min-width: 0;
 }
 
-.role-badge {
-  flex: 0 0 auto;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.12);
-  font-size: 10px;
-  letter-spacing: 0.02em;
-}
-
-
 .roster-name {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -182,10 +189,6 @@ body {
 .roster-sub {
   font-size: 11px;
   opacity: 0.8;
-}
-
-.roster-sub > span:last-child {
-  margin-left: auto;
 }
 
 .status-dot {
@@ -239,34 +242,4 @@ body {
 
 .log-change {
   color: #bdc8c0;
-}
-
-.demo-ribbon {
-  position: fixed;
-  top: 12px;
-  left: 50%;
-  z-index: 10;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(28, 70, 48, 0.9);
-  color: #eef5ee;
-  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  text-decoration: none;
-  transform: translateX(-50%);
-}
-
-.demo-ribbon a {
-  color: inherit;
-}
-
-.demo-ribbon a:hover,
-.demo-ribbon a:focus-visible {
-  text-decoration: underline;
-}
-
-body.trailer #bridge-status,
-body.trailer #camera-ui,
-body.trailer .demo-ribbon,
-body.trailer .panel {
-  display: none;
 }
