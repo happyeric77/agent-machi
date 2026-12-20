@@ -98,6 +98,7 @@ export class ResortRenderer {
   private time = 0;
   private lastFrameTime = 0;
   private timerId: number | null = null;
+  private viewHidden = false;
   private frames = 0;
   private layout: ResortLayout;
   private currentKey = "";
@@ -134,6 +135,19 @@ export class ResortRenderer {
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("orientationchange", () => this.resize());
     document.addEventListener("visibilitychange", () => this.onVisibilityChange());
+    if (typeof IntersectionObserver !== "undefined") {
+      new IntersectionObserver((entries) => {
+        const entry = entries[entries.length - 1];
+        if (!entry) return;
+        this.viewHidden = !entry.isIntersecting;
+        if (this.viewHidden) {
+          this.stopTimer();
+        } else {
+          this.lastFrameTime = 0;
+          this.requestFrame();
+        }
+      }).observe(this.canvas);
+    }
     this.resize();
   }
   resetView(): void {
@@ -159,18 +173,24 @@ export class ResortRenderer {
       };
     });
   }
+  private isPaused(): boolean {
+    return document.hidden || this.viewHidden;
+  }
+  private stopTimer(): void {
+    if (this.timerId !== null) window.clearTimeout(this.timerId);
+    this.timerId = null;
+    this.lastFrameTime = 0;
+  }
   private onVisibilityChange(): void {
-    if (document.hidden) {
-      if (this.timerId !== null) window.clearTimeout(this.timerId);
-      this.timerId = null;
-      this.lastFrameTime = 0;
+    if (this.isPaused()) {
+      this.stopTimer();
       return;
     }
     this.lastFrameTime = 0;
     this.requestFrame();
   }
   private requestFrame(): void {
-    if (this.timerId !== null || document.hidden) return;
+    if (this.timerId !== null || this.isPaused()) return;
     const now = performance.now();
     if (this.lastFrameTime === 0) this.lastFrameTime = now;
     const wait = Math.max(0, FRAME_INTERVAL_MS - (now - this.lastFrameTime));
@@ -178,7 +198,7 @@ export class ResortRenderer {
   }
   private readonly onFrame = (): void => {
     this.timerId = null;
-    if (document.hidden) {
+    if (this.isPaused()) {
       this.lastFrameTime = 0;
       return;
     }
@@ -195,10 +215,7 @@ export class ResortRenderer {
     this.requestFrame();
   };
   private advance(dt: number): void {
-    for (const motion of this.motions.values()) {
-      if (!this.isVisible(motion.x, motion.y, motion.placed.width, motion.placed.height)) continue;
-      advanceMotion(motion, dt);
-    }
+    for (const motion of this.motions.values()) advanceMotion(motion, dt);
   }
   private isVisible(x: number, y: number, width: number, height: number): boolean {
     const left = this.view.offsetX + (x - width / 2) * this.view.scale;
@@ -331,10 +348,11 @@ export class ResortRenderer {
     if (!paneId) return;
     const resident = this.layout.residents.find((entry) => entry.paneId === paneId);
     if (!resident) return;
+    const motion = this.motions.get(paneId);
     this.view = focusView(
       this.view,
-      resident.x,
-      resident.y,
+      motion ? motion.x : resident.x,
+      motion ? motion.y : resident.y,
       this.cssWidth,
       this.cssHeight,
       this.panelRects(),
@@ -495,8 +513,11 @@ export class ResortRenderer {
     this.draw();
   }
   private draw(): void {
-    if (document.hidden) return;
-    this.render();
+    if (this.isPaused()) return;
+    if (this.lastFrameTime === 0) {
+      this.lastFrameTime = performance.now();
+      this.render();
+    }
     this.requestFrame();
   }
   private render(): void {
@@ -656,9 +677,14 @@ export class ResortRenderer {
     const tileWorldW = (WORLD_WIDTH * 640) / 1024;
     const offset = (this.time * WAVE_SPEED) % tileWorldW;
     const ctx = this.ctx;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, worldY, WORLD_WIDTH, worldH);
+    ctx.clip();
     for (let x = -offset; x < WORLD_WIDTH; x += tileWorldW) {
       ctx.drawImage(this.waveTile, x, worldY, tileWorldW, worldH);
     }
+    ctx.restore();
   }
 
   private drawPaths(ctx: CanvasRenderingContext2D, rows: number, villaBottom: number): void {

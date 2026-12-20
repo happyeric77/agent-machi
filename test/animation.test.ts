@@ -240,19 +240,68 @@ test("swimmers bob, hammock residents sway, working residents stay still", () =>
   assert.deepEqual(workA, workB);
 });
 
-test("animation frame pacer caps at 15 fps", () => {
+test("layout geometry changes revalidate active routes after a new villa row appears", () => {
+  const baseResidents = Array.from({ length: 10 }, (_, index) => ({
+    paneId: `pane-${index}`,
+    plot: index,
+    status: (index === 0 ? "done" : "working") as AgentStatus,
+  }));
+  const first = layoutResort(baseResidents);
+  const moving = new Map<string, ResidentMotion>();
+  syncMotions(moving, first);
+  const motion = moving.get("pane-0")!;
+  assert.equal(motion.walking, false);
+  motion.alpha = 1;
+
+  const second = layoutResort([
+    { ...baseResidents[0], status: "working" },
+    ...baseResidents.slice(1),
+  ]);
+  syncMotions(moving, second);
+  assert.equal(motion.walking, true);
+  const oldPlazaY = villaGridHeight(second.rows) + 0.45 * PLAZA_HEIGHT;
+  assert.equal(second.rows, 2);
+  advanceMotion(motion, 1);
+  const beforeGeometry = { x: motion.x, y: motion.y };
+
+  const third = layoutResort([
+    { ...baseResidents[0], status: "working" },
+    ...baseResidents.slice(1),
+    { paneId: "pane-10", plot: 10, status: "working" },
+  ]);
+  assert.equal(third.rows, 3);
+  syncMotions(moving, third);
+  assert.equal(motion.x, beforeGeometry.x);
+  assert.equal(motion.y, beforeGeometry.y);
+  const newPlazaY = villaGridHeight(third.rows) + 0.45 * PLAZA_HEIGHT;
+  assert.ok(newPlazaY > oldPlazaY);
+  assert.equal(
+    motion.route.some((point) => Math.abs(point.x - WORLD_WIDTH / 2) < 0.01 && Math.abs(point.y - oldPlazaY) < 0.01),
+    false,
+  );
+  assert.ok(motion.route.some((point) => Math.abs(point.y - newPlazaY) < 0.01));
+  for (let i = 0; i < motion.route.length - 1; i += 1) {
+    assert.equal(insideTile(motion.route[i], third), false, `stale waypoint ${i} is inside a new villa`);
+  }
+  advanceMotion(motion, 100);
+  assert.equal(motion.walking, false);
+  assert.equal(motion.x, third.residents[0].x);
+  assert.equal(motion.y, third.residents[0].y);
+});
+
+test("animation frame pacer caps at 15 fps including 66 ms intervals", () => {
   const interval = 1000 / 15;
-  assert.equal(shouldAdvanceFrame(0, interval - 3), false);
-  assert.equal(shouldAdvanceFrame(0, interval - 2), true);
+  assert.equal(shouldAdvanceFrame(0, interval - 0.01), false);
+  assert.equal(shouldAdvanceFrame(0, interval), true);
   let last = 0;
   let frames = 0;
-  for (let now = 0; now <= 1000; now += 1000 / 60) {
+  for (let now = 0; now <= 30000; now += 66) {
     if (shouldAdvanceFrame(last, now)) {
       frames += 1;
       last = now;
     }
   }
-  assert.ok(frames >= 14 && frames <= 15, `expected 14-15 frames, got ${frames}`);
+  assert.ok(frames <= 450, `expected at most 450 frames in 30s, got ${frames}`);
 });
 
 

@@ -259,17 +259,26 @@ export function retargetMotion(
   }
 }
 
+const routeGeometry = new WeakMap<Map<string, ResidentMotion>, string>();
+
+function layoutGeometryKey(layout: ResortLayout): string {
+  return `${layout.rows}:${layout.width}:${layout.height}:${layout.cells.length}`;
+}
+
 export function syncMotions(
   motions: Map<string, ResidentMotion>,
   layout: ResortLayout,
 ): void {
+  const geometryKey = layoutGeometryKey(layout);
+  const geometryChanged = routeGeometry.get(motions) !== geometryKey;
+  routeGeometry.set(motions, geometryKey);
   const seen = new Set<string>();
   for (const dest of layout.residents) {
     seen.add(dest.paneId);
     const motion = motions.get(dest.paneId);
     if (!motion) {
       motions.set(dest.paneId, createMotion(dest));
-    } else if (!samePlacement(motion.placed, dest)) {
+    } else if (!samePlacement(motion.placed, dest) || (geometryChanged && motion.walking)) {
       retargetMotion(motion, dest, layout);
     }
   }
@@ -375,6 +384,5 @@ export function residentPose(
 }
 
 export function shouldAdvanceFrame(lastFrameMs: number, nowMs: number): boolean {
-  // 2ms jitter tolerance keeps 15 fps on ~60 Hz vsync without exceeding the cap.
-  return nowMs - lastFrameMs >= FRAME_INTERVAL_MS - 2;
+  return nowMs - lastFrameMs >= FRAME_INTERVAL_MS;
 }
