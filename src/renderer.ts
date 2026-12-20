@@ -227,7 +227,7 @@ export class ResortRenderer {
   private panelRects(): ScreenRect[] {
     const rects: ScreenRect[] = [];
     const offset = this.canvas.getBoundingClientRect();
-    const panels = document.querySelectorAll<HTMLElement>(".panel:not(.is-collapsed)");
+    const panels = document.querySelectorAll<HTMLElement>(".panel");
     for (let i = 0; i < panels.length; i += 1) {
       const rect = panels[i].getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {

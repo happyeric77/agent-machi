@@ -15,8 +15,10 @@ export function startBridge(
     statusElement.textContent = text;
   };
   let snapshotSeq = 0;
+  let eventEpoch = 0;
   async function refreshSnapshot(): Promise<void> {
     const seq = ++snapshotSeq;
+    const epoch = eventEpoch;
     let timer: ReturnType<typeof setTimeout> | null = null;
     try {
       const response = await Promise.race([
@@ -28,8 +30,8 @@ export function startBridge(
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const rows = (await response.json()) as AgentRow[];
       if (seq !== snapshotSeq) return;
-      state.applySnapshot(rows);
       setStatus("online", "bridge: connected");
+      if (epoch === eventEpoch) state.applySnapshot(rows);
     } catch {
       if (seq === snapshotSeq) setStatus("offline", "bridge: disconnected");
     } finally {
@@ -49,6 +51,7 @@ export function startBridge(
   events.onmessage = (message) => {
     try {
       state.applyEvent(JSON.parse(message.data) as BridgeEvent);
+      eventEpoch += 1;
     } catch (error) {
       logLine(`bad bridge event: ${String(error)}`);
     }

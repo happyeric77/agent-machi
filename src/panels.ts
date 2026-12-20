@@ -107,6 +107,7 @@ export class RosterPanel {
       item.appendChild(meta);
       item.appendChild(sub);
       item.addEventListener("click", () => {
+        this.setCollapsed(true);
         const highlighted = this.state.highlight(row.pane_id);
         this.showNote(
           highlighted

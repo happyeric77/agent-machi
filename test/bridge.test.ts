@@ -59,3 +59,59 @@ test("a late superseded snapshot cannot resurrect a removed resident", async () 
     (globalThis as unknown as { setInterval: unknown }).setInterval = savedSetInterval;
   }
 });
+
+test("an in-flight snapshot cannot overwrite a newer SSE event", async () => {
+  const row: AgentRow = {
+    pane_id: "pane-1",
+    name: "One",
+    agent: null,
+    agent_status: "working",
+    status_since: "2026-12-20T00:00:00Z",
+    last_change_seq: 1,
+  };
+  let resolveSnapshot!: (response: unknown) => void;
+  const pending = new Promise((resolve) => {
+    resolveSnapshot = resolve;
+  });
+  const savedFetch = globalThis.fetch;
+  const savedEventSource = globalThis.EventSource;
+  const savedSetInterval = globalThis.setInterval;
+  let source: { onopen?: () => void; onerror?: () => void; onmessage?: (event: { data: string }) => void } | null = null;
+  class FakeEventSource {
+    onopen?: () => void;
+    onerror?: () => void;
+    onmessage?: (event: { data: string }) => void;
+    constructor() {
+      source = this;
+    }
+  }
+  (globalThis as unknown as { fetch: unknown }).fetch = () => pending;
+  (globalThis as unknown as { EventSource: unknown }).EventSource = FakeEventSource;
+  (globalThis as unknown as { setInterval: unknown }).setInterval = () => 0;
+  try {
+    const state = new ResortState();
+    const status = { dataset: {} as Record<string, string>, textContent: "" };
+    startBridge(state, "", status as unknown as HTMLElement);
+    source!.onmessage!({
+      data: JSON.stringify({
+        source: "test",
+        pane_id: "pane-1",
+        name: "One",
+        agent: null,
+        status: "done",
+        at: "2026-12-20T00:01:00Z",
+      }),
+    });
+    assert.equal(state.getRoster()[0].agent_status, "done");
+    resolveSnapshot({ ok: true, json: async () => [row] });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    assert.equal(state.getRoster()[0].agent_status, "done", "stale snapshot did not overwrite SSE");
+    assert.equal(status.textContent, "bridge: connected");
+  } finally {
+    (globalThis as unknown as { fetch: unknown }).fetch = savedFetch;
+    (globalThis as unknown as { EventSource: unknown }).EventSource = savedEventSource;
+    (globalThis as unknown as { setInterval: unknown }).setInterval = savedSetInterval;
+  }
+});

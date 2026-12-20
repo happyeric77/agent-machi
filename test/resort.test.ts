@@ -155,16 +155,22 @@ test("canonical plots keep gaps and roof colors inside the five-row frame", () =
   }
 });
 
-test("more than 24 blocked or done residents remain distinct and in bounds", () => {
-  for (const status of ["blocked", "done"] as const) {
-    const layout = layoutResort(residents(Array(26).fill(status)));
-    assert.equal(layout.residents.length, 26);
-    assertDistinct(`${status} x26`, layout.residents);
-    for (const resident of layout.residents) {
-      assert.ok(resident.x - resident.width / 2 >= 0);
-      assert.ok(resident.x + resident.width / 2 <= layout.width);
-      assert.ok(resident.y - resident.height / 2 >= 0);
-      assert.ok(resident.y + resident.height / 2 <= layout.height);
+test("more than 24 blocked or done residents stay at their shared destination", () => {
+  for (const count of [25, 26, 30]) {
+    for (const status of ["blocked", "done"] as const) {
+      const layout = layoutResort(residents(Array(count).fill(status)));
+      assert.equal(layout.residents.length, count);
+      assertDistinct(`${status} x${count}`, layout.residents);
+      const villaBottom = villaGridHeight(layout.rows);
+      const top = status === "blocked" ? villaBottom : villaBottom + PLAZA_HEIGHT;
+      const bottom = top + (status === "blocked" ? PLAZA_HEIGHT : BEACH_HEIGHT);
+      for (const resident of layout.residents) {
+        assert.ok(resident.x - resident.width / 2 >= 0);
+        assert.ok(resident.x + resident.width / 2 <= layout.width);
+        assert.ok(resident.y - resident.height / 2 >= 0);
+        assert.ok(resident.y + resident.height / 2 <= layout.height);
+        assert.ok(resident.y > top && resident.y < bottom, `${status} x${count} left its destination`);
+      }
     }
   }
 });
@@ -225,6 +231,17 @@ test("highlight focus moves a covered resident into the visible canvas area", ()
   const nextY = focused.offsetY + target.y * focused.scale;
   assert.ok(nextX >= 0 && nextX <= vw && nextY >= 0 && nextY <= vh, "target stays on screen");
   assert.ok(!(nextX > panel.left && nextX < panel.right && nextY > panel.top && nextY < panel.bottom), "target is no longer covered");
+});
+
+test("tablet edge resident is visible when no expanded roster covers it", () => {
+  const layout = layoutResort(residents(Array(24).fill("idle")));
+  const target = layout.residents[4];
+  const view = defaultView(601, 898, layout.width, layout.height, 24);
+  const focused = focusView(view, target.x, target.y, 601, 898, [], layout.width, layout.height, 24);
+  const x = focused.offsetX + target.x * focused.scale;
+  const y = focused.offsetY + target.y * focused.scale;
+  assert.ok(x >= 0 && x <= 601 && y >= 0 && y <= 898, "target stays on screen");
+  assert.ok(x >= 40 && x <= 561 && y >= 40 && y <= 858, "target stays clear of viewport edges");
 });
 
 test("24 mixed residents are all distinct and visible in the fitted view", () => {

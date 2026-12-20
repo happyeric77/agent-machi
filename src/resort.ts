@@ -53,15 +53,12 @@ export function normalizeStatus(value: string): AgentStatus {
 
 interface Point { x: number; y: number; }
 
-function gridPoints(cols: number, dx: number, dy: number): Point[] {
-  return Array.from({ length: 24 }, (_, i) => ({
-    x: (i % cols - (cols - 1) / 2) * dx,
-    y: (Math.floor(i / cols) - (24 / cols - 1) / 2) * dy,
-  }));
+function gridOffset(index: number, cols: number, rows: number, dx: number, dy: number): Point {
+  return {
+    x: (index % cols - (cols - 1) / 2) * dx,
+    y: (Math.floor(index / cols) - (rows - 1) / 2) * dy,
+  };
 }
-
-function blockedGrid(): Point[] { return gridPoints(6, BLOCKED_DX, BLOCKED_DY); }
-function doneGrid(): Point[] { return gridPoints(12, DONE_DX, DONE_DY); }
 
 function farthestOrder(points: Point[], seeds: number[]): number[] {
   const order = [...seeds];
@@ -93,15 +90,10 @@ let doneOrder: number[] | null = null;
 
 function blockedSlotOrder(): number[] {
   if (!blockedOrder) {
-    const points = blockedGrid();
+    const points = Array.from({ length: 24 }, (_, i) => gridOffset(i, 6, 4, BLOCKED_DX, BLOCKED_DY));
     let seed = 0;
-    let seedDistance = Infinity;
-    for (let i = 0; i < points.length; i += 1) {
-      const d = points[i].x * points[i].x + points[i].y * points[i].y;
-      if (d < seedDistance - 1e-9) {
-        seedDistance = d;
-        seed = i;
-      }
+    for (let i = 1; i < points.length; i += 1) {
+      if (points[i].x ** 2 + points[i].y ** 2 < points[seed].x ** 2 + points[seed].y ** 2 - 1e-9) seed = i;
     }
     blockedOrder = farthestOrder(points, [seed]);
   }
@@ -109,28 +101,28 @@ function blockedSlotOrder(): number[] {
 }
 
 function doneSlotOrder(): number[] {
-  if (!doneOrder) doneOrder = farthestOrder(doneGrid(), [2, 9]);
+  if (!doneOrder) {
+    const points = Array.from({ length: 24 }, (_, i) => gridOffset(i, 12, 2, DONE_DX, DONE_DY));
+    doneOrder = farthestOrder(points, [2, 9]);
+  }
   return doneOrder;
 }
 
-function blockedSlot(slot: number, rows: number): Point {
-  const index = blockedSlotOrder()[slot];
-  const col = index % 6;
-  const row = Math.floor(index / 6);
-  return {
-    x: WORLD_WIDTH / 2 + (col - 2.5) * BLOCKED_DX,
-    y: villaGridHeight(rows) + 0.45 * PLAZA_HEIGHT + (row - 1.5) * BLOCKED_DY,
-  };
+interface DestinationGrid { cols: number; rows: number; dx: number; dy: number; order: number[]; }
+
+function destinationGrid(
+  count: number, cols: number, rows: number, dx: number, dy: number, order: number[], seeds: number[],
+): DestinationGrid {
+  if (count <= VISIBLE_SOFT_LIMIT) return { cols, rows, dx, dy, order };
+  const nextCols = Math.ceil(count / rows);
+  const nextDx = Math.min(dx, WORLD_WIDTH / nextCols);
+  const points = Array.from({ length: nextCols * rows }, (_, i) => gridOffset(i, nextCols, rows, nextDx, dy));
+  return { cols: nextCols, rows, dx: nextDx, dy, order: farthestOrder(points, seeds) };
 }
 
-function doneSlot(slot: number, rows: number): Point {
-  const index = doneSlotOrder()[slot];
-  const col = index % 12;
-  const row = Math.floor(index / 12);
-  return {
-    x: WORLD_WIDTH / 2 + (col - 5.5) * DONE_DX,
-    y: villaGridHeight(rows) + PLAZA_HEIGHT + 0.82 * BEACH_HEIGHT + (row - 0.5) * DONE_DY,
-  };
+function destinationSlot(plan: DestinationGrid, slot: number, top: number, anchorY: number): Point {
+  const center = gridOffset(plan.order[slot], plan.cols, plan.rows, plan.dx, plan.dy);
+  return { x: WORLD_WIDTH / 2 + center.x, y: top + anchorY + center.y };
 }
 
 function sharedHeight(count: number, aspect: number, offsets: Point[], bounds: number): number {
@@ -147,34 +139,17 @@ function sharedHeight(count: number, aspect: number, offsets: Point[], bounds: n
   return maxHeight;
 }
 
-function gridHeight(
-  count: number,
-  order: number[],
-  cols: number,
-  dx: number,
-  dy: number,
-  anchorY: number,
-  areaHeight: number,
-  aspect: number,
+function destinationHeight(
+  count: number, plan: DestinationGrid, anchorY: number, areaHeight: number, aspect: number,
 ): number {
-  const rowCount = Math.ceil(24 / cols);
-  const offsets = order.slice(0, count).map((index) => ({
-    x: (index % cols - (cols - 1) / 2) * dx,
-    y: (Math.floor(index / cols) - (rowCount - 1) / 2) * dy,
-  }));
+  const offsets = plan.order
+    .slice(0, count)
+    .map((index) => gridOffset(index, plan.cols, plan.rows, plan.dx, plan.dy));
   let bounds = Infinity;
   for (const offset of offsets) {
     bounds = Math.min(bounds, 2 * (anchorY + offset.y), 2 * (areaHeight - anchorY - offset.y));
   }
   return sharedHeight(count, aspect, offsets, bounds);
-}
-
-function blockedHeight(count: number): number {
-  return gridHeight(count, blockedSlotOrder(), 6, BLOCKED_DX, BLOCKED_DY, 0.45 * PLAZA_HEIGHT, PLAZA_HEIGHT, SPRITE_ASPECT.blocked);
-}
-
-function doneHeight(count: number): number {
-  return gridHeight(count, doneSlotOrder(), 12, DONE_DX, DONE_DY, 0.82 * BEACH_HEIGHT, BEACH_HEIGHT, SPRITE_ASPECT.done);
 }
 
 export interface LayoutInput { paneId: string; plot: number; status: AgentStatus; }
@@ -207,11 +182,14 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
   const rows = compact
     ? Math.max(2, Math.ceil(sorted.length / COLS))
     : Math.max(2, Math.ceil((maxPlot + 1) / COLS));
-  const height = villaGridHeight(rows) + PLAZA_HEIGHT + BEACH_HEIGHT;
+  const villaBottom = villaGridHeight(rows);
+  const height = villaBottom + PLAZA_HEIGHT + BEACH_HEIGHT;
   const blockedCount = sorted.filter((resident) => normalizeStatus(resident.status) === "blocked").length;
   const doneCount = sorted.filter((resident) => normalizeStatus(resident.status) === "done").length;
-  const blockedH = blockedHeight(Math.min(24, blockedCount));
-  const doneH = doneHeight(Math.min(24, doneCount));
+  const blockedPlan = destinationGrid(blockedCount, 6, 4, BLOCKED_DX, BLOCKED_DY, blockedSlotOrder(), [0]);
+  const donePlan = destinationGrid(doneCount, 12, 2, DONE_DX, DONE_DY, doneSlotOrder(), [2, 9]);
+  const blockedH = destinationHeight(blockedCount, blockedPlan, 0.45 * PLAZA_HEIGHT, PLAZA_HEIGHT, SPRITE_ASPECT.blocked);
+  const doneH = destinationHeight(doneCount, donePlan, 0.82 * BEACH_HEIGHT, BEACH_HEIGHT, SPRITE_ASPECT.done);
   const cells: LayoutCell[] = [];
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < COLS; col += 1) {
@@ -238,19 +216,12 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
     const cellY = cellRow * (TILE_HEIGHT + ROW_GAP);
     const roof = roofFor(resident.plot);
     if (cellIndex >= 0 && cellIndex < cells.length) cells[cellIndex].color = roof;
-    if ((status === "blocked" || status === "done") && (status === "blocked" ? blockedUsed : doneUsed) >= 24) {
-      const h = BASE_SPRITE_HEIGHT;
-      return placed(resident, status, roof, cellIndex, status,
-        cellX + 0.5 * TILE_WIDTH, cellY + RESIDENT_ANCHOR_Y * TILE_HEIGHT, h * SPRITE_ASPECT[status], h);
-    }
     if (status === "blocked") {
-      const point = blockedSlot(blockedUsed, rows);
-      blockedUsed += 1;
+      const point = destinationSlot(blockedPlan, blockedUsed++, villaBottom, 0.45 * PLAZA_HEIGHT);
       return placed(resident, status, roof, cellIndex, "blocked", point.x, point.y, blockedH * SPRITE_ASPECT.blocked, blockedH);
     }
     if (status === "done") {
-      const point = doneSlot(doneUsed, rows);
-      doneUsed += 1;
+      const point = destinationSlot(donePlan, doneUsed++, villaBottom + PLAZA_HEIGHT, 0.82 * BEACH_HEIGHT);
       return placed(resident, status, roof, cellIndex, "done", point.x, point.y, doneH * SPRITE_ASPECT.done, doneH);
     }
     const sprite: SpriteName = status === "working" ? "working" : status === "idle" ? "idle" : "unknown";
