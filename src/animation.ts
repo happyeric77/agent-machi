@@ -85,24 +85,33 @@ function horizontalLaneY(y: number, rows: number, villaBottom: number): number {
   return best;
 }
 
-function tileAt(point: Point, layout: ResortLayout): ResortLayout["cells"][number] | undefined {
-  return layout.cells.find(
+function tileIndexAt(point: Point, layout: ResortLayout): number | undefined {
+  const index = layout.cells.findIndex(
     (cell) =>
       point.x > cell.x && point.x < cell.x + TILE_WIDTH &&
       point.y > cell.y && point.y < cell.y + TILE_HEIGHT,
   );
+  return index < 0 ? undefined : index;
+}
+
+function tileAt(point: Point, layout: ResortLayout): ResortLayout["cells"][number] | undefined {
+  const index = tileIndexAt(point, layout);
+  return index === undefined ? undefined : layout.cells[index];
 }
 
 function escapeToPlaza(
   from: Point,
   layout: ResortLayout,
   space: RouteSpace,
-): { points: Point[]; startX: number } {
+  allowedSourceCell: number | null | undefined,
+): { points: Point[]; startX: number } | null {
   const points: Point[] = [];
   if (from.y < space.villaBottom) {
     let current = from;
-    const cell = tileAt(from, layout);
-    if (cell) {
+    const cellIndex = tileIndexAt(from, layout);
+    if (cellIndex !== undefined) {
+      if (allowedSourceCell !== undefined && cellIndex !== allowedSourceCell) return null;
+      const cell = layout.cells[cellIndex];
       current = { x: cell.x + TILE_WIDTH / 2, y: cell.y + TILE_HEIGHT };
       push(points, current.x, current.y);
     }
@@ -170,6 +179,7 @@ export function buildRoute(
   from: Point,
   dest: PlacedResident,
   layout: ResortLayout,
+  allowedSourceCell?: number | null,
 ): Point[] | null {
   if (![from.x, from.y, dest.x, dest.y].every(Number.isFinite)) return null;
   const space = routeSpace(layout.rows);
@@ -188,7 +198,8 @@ export function buildRoute(
     push(points, dest.x, dest.y);
     return points;
   }
-  const escaped = escapeToPlaza(from, layout, space);
+  const escaped = escapeToPlaza(from, layout, space, allowedSourceCell);
+  if (!escaped) return null;
   const points = escaped.points;
   if (!appendDestination(points, dest, layout, space)) return null;
   const cleaned: Point[] = [];
@@ -238,7 +249,12 @@ export function retargetMotion(
   dest: PlacedResident,
   layout: ResortLayout,
 ): void {
-  const route = buildRoute({ x: motion.x, y: motion.y }, dest, layout);
+  const currentPoint = { x: motion.x, y: motion.y };
+  const sourceCell = tileIndexAt(currentPoint, layout);
+  const allowedSourceCell = sourceCell === undefined
+    ? undefined
+    : motion.placed.cellIndex === sourceCell ? sourceCell : null;
+  const route = buildRoute(currentPoint, dest, layout, allowedSourceCell);
   motion.placed = dest;
   if (!route) {
     motion.route = [];

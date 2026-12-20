@@ -289,6 +289,37 @@ test("layout geometry changes revalidate active routes after a new villa row app
   assert.equal(motion.y, third.residents[0].y);
 });
 
+test("reflow inside an unrelated new villa fades in at the destination", () => {
+  const base = Array.from({ length: 10 }, (_, index) => ({
+    paneId: `pane-${index}`,
+    plot: index,
+    status: (index === 1 ? "blocked" : "working") as AgentStatus,
+  }));
+  const first = layoutResort(base);
+  const moving = new Map<string, ResidentMotion>();
+  syncMotions(moving, first);
+  const blocked = first.residents.find((resident) => resident.paneId === "pane-1")!;
+  const before = moving.get("pane-1")!;
+  assert.equal(before.x, blocked.x);
+  assert.equal(before.y, blocked.y);
+
+  const second = layoutResort([...base, { paneId: "pane-10", plot: 10, status: "working" }]);
+  assert.equal(second.rows, 3);
+  const covered = second.cells.some(
+    (cell) =>
+      blocked.x > cell.x && blocked.x < cell.x + TILE_WIDTH &&
+      blocked.y > cell.y && blocked.y < cell.y + TILE_HEIGHT,
+  );
+  assert.equal(covered, true, "new row must cover the old reception position");
+  syncMotions(moving, second);
+  const dest = second.residents.find((resident) => resident.paneId === "pane-1")!;
+  assert.equal(before.walking, false);
+  assert.equal(before.route.length, 0);
+  assert.equal(before.alpha, 0);
+  assert.equal(before.x, dest.x);
+  assert.equal(before.y, dest.y);
+});
+
 test("animation frame pacer caps at 15 fps including 66 ms intervals", () => {
   const interval = 1000 / 15;
   assert.equal(shouldAdvanceFrame(0, interval - 0.01), false);
