@@ -124,6 +124,9 @@ export class ResortRenderer {
     if (!ctx) throw new Error("Canvas 2D unavailable");
     this.ctx = ctx;
     this.scene = document.createElement("canvas");
+    this.scene.id = "resort-scene";
+    this.scene.setAttribute("aria-hidden", "true");
+    parent.insertBefore(this.scene, this.canvas);
     const sceneCtx = this.scene.getContext("2d");
     if (!sceneCtx) throw new Error("Canvas 2D unavailable");
     this.sceneCtx = sceneCtx;
@@ -284,10 +287,14 @@ export class ResortRenderer {
     this.backingHeight = Math.max(1, Math.round(this.cssHeight * ratio));
     if (this.canvas.width !== this.backingWidth) this.canvas.width = this.backingWidth;
     if (this.canvas.height !== this.backingHeight) this.canvas.height = this.backingHeight;
+    if (this.scene.width !== this.backingWidth) this.scene.width = this.backingWidth;
+    if (this.scene.height !== this.backingHeight) this.scene.height = this.backingHeight;
     this.canvas.style.width = "100%";
     this.canvas.style.height = "100%";
     this.layout = layoutResort(this.state.getResidents());
     syncMotions(this.motions, this.layout);
+    this.canvas.dataset.residents = String(this.layout.residents.length);
+    this.canvas.dataset.rows = String(this.layout.rows);
     this.currentKey = layoutKey(this.layout);
     this.view = defaultView(
       this.cssWidth,
@@ -303,6 +310,8 @@ export class ResortRenderer {
   private sync(): void {
     this.layout = layoutResort(this.state.getResidents());
     syncMotions(this.motions, this.layout);
+    this.canvas.dataset.residents = String(this.layout.residents.length);
+    this.canvas.dataset.rows = String(this.layout.rows);
     const key = layoutKey(this.layout);
     const count = this.layout.residents.length;
     if (key !== this.currentKey) {
@@ -524,7 +533,7 @@ export class ResortRenderer {
     if (this.backgroundDirty) this.renderBackground();
     const ctx = this.ctx;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(this.scene, 0, 0);
+    ctx.clearRect(0, 0, this.backingWidth, this.backingHeight);
     ctx.setTransform(
       this.backingWidth / this.cssWidth,
       0,
@@ -539,8 +548,6 @@ export class ResortRenderer {
     const plazaTop = villaBottom;
     const beachTop = plazaTop + PLAZA_HEIGHT;
     const highlighted = this.state.getHighlighted();
-    this.canvas.dataset.residents = String(layout.residents.length);
-    this.canvas.dataset.rows = String(layout.rows);
     ctx.save();
     ctx.translate(this.view.offsetX, this.view.offsetY);
     ctx.scale(this.view.scale, this.view.scale);

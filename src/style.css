@@ -14,10 +14,16 @@ body {
   bottom: 0;
 }
 
+#resort-scene,
 #resort-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
+}
+
+#resort-canvas {
   touch-action: none;
   cursor: grab;
 }
