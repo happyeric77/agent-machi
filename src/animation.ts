@@ -10,6 +10,7 @@ import {
   type AgentStatus,
   type PlacedResident,
   type ResortLayout,
+  type SpriteName,
 } from "./resort.ts";
 
 export interface Point {
@@ -19,8 +20,8 @@ export interface Point {
 
 export const ANIMATION_FPS = 15;
 export const FRAME_INTERVAL_MS = 1000 / ANIMATION_FPS;
-export const WALK_SPEED = 300;
-export const WALK_STRIDE = 18;
+export const WALK_SPEED = 900;
+export const WALK_STRIDE = WALK_SPEED / ANIMATION_FPS;
 export const FADE_SECONDS = 0.35;
 export const WAVE_SPEED = 48;
 export const SWIM_BOB_AMPLITUDE = 3;
@@ -219,6 +220,8 @@ export interface ResidentMotion {
   route: Point[];
   next: number;
   walking: boolean;
+  departed: boolean;
+  departureSprite: SpriteName;
   distance: number;
   alpha: number;
 }
@@ -231,9 +234,17 @@ export function createMotion(placed: PlacedResident): ResidentMotion {
     route: [],
     next: 0,
     walking: false,
+    departed: false,
+    departureSprite: placed.sprite,
     distance: 0,
     alpha: 0,
   };
+}
+
+export function residentSprite(resident: PlacedResident, motion: ResidentMotion): SpriteName {
+  if (!motion.walking) return resident.sprite;
+  if (!motion.departed) return motion.departureSprite;
+  return "walking";
 }
 
 function samePlacement(a: PlacedResident, b: PlacedResident): boolean {
@@ -249,6 +260,8 @@ export function retargetMotion(
   dest: PlacedResident,
   layout: ResortLayout,
 ): void {
+  const wasWalking = motion.walking;
+  const previousSprite = motion.placed.sprite;
   const currentPoint = { x: motion.x, y: motion.y };
   const sourceCell = tileIndexAt(currentPoint, layout);
   const allowedSourceCell = sourceCell === undefined
@@ -260,6 +273,8 @@ export function retargetMotion(
     motion.route = [];
     motion.next = 0;
     motion.walking = false;
+    motion.departed = false;
+    motion.departureSprite = dest.sprite;
     motion.distance = 0;
     motion.alpha = 0;
     motion.x = dest.x;
@@ -269,7 +284,11 @@ export function retargetMotion(
   motion.route = route;
   motion.next = 0;
   motion.walking = route.length > 0;
+  motion.departed = wasWalking;
+  motion.departureSprite = previousSprite;
   if (!motion.walking) {
+    motion.departed = false;
+    motion.departureSprite = dest.sprite;
     motion.x = dest.x;
     motion.y = dest.y;
   }
@@ -321,6 +340,7 @@ export function advanceMotion(motion: ResidentMotion, dt: number): void {
     motion.x += (dx / distance) * step;
     motion.y += (dy / distance) * step;
     motion.distance += step;
+    motion.departed = true;
     remaining -= step;
     if (step >= distance - 1e-6) {
       motion.x = target.x;
@@ -332,6 +352,7 @@ export function advanceMotion(motion: ResidentMotion, dt: number): void {
     motion.route = [];
     motion.next = 0;
     motion.walking = false;
+    motion.departed = false;
     motion.x = motion.placed.x;
     motion.y = motion.placed.y;
   }

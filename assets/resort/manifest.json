@@ -39,7 +39,8 @@
     "idle": "resident-idle.png",
     "blocked": "resident-blocked.png",
     "done": "resident-done.png",
-    "unknown": "resident-unknown.png"
+    "unknown": "resident-unknown.png",
+    "walking": "resident-walking.png"
   },
   "layout": "Rows of 5 villa tiles (408x272 each, cycle colors), then plaza strip, then beach strip; strips span full row width (scale x). Add villa rows for >10 residents; pan/zoom beyond 24.",
   "source": "Cropped from the approved golden-sample background and sprite sheet; no procedural art.",

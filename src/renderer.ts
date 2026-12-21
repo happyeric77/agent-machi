@@ -6,6 +6,7 @@ import residentBlocked from "../assets/resort/resident-blocked.png";
 import residentDone from "../assets/resort/resident-done.png";
 import residentIdle from "../assets/resort/resident-idle.png";
 import residentUnknown from "../assets/resort/resident-unknown.png";
+import residentWalking from "../assets/resort/resident-walking.png";
 import residentWorking from "../assets/resort/resident-working.png";
 import villaGreen from "../assets/resort/villa-green.png";
 import villaPurple from "../assets/resort/villa-purple.png";
@@ -18,6 +19,7 @@ import {
   advanceMotion,
   residentPhase,
   residentPose,
+  residentSprite,
   shouldAdvanceFrame,
   syncMotions,
   type ResidentMotion,
@@ -36,6 +38,7 @@ import {
   focusView,
   layoutResort,
   panBy,
+  spriteSize,
   villaGridHeight,
   zoomAt,
   type PlacedResident,
@@ -61,6 +64,7 @@ const SPRITE_URLS: Record<SpriteName, string> = {
   blocked: residentBlocked,
   done: residentDone,
   unknown: residentUnknown,
+  walking: residentWalking,
 };
 
 function isReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
@@ -557,9 +561,11 @@ export class ResortRenderer {
       .filter((entry): entry is { resident: PlacedResident; motion: ResidentMotion } => !!entry.motion)
       .sort((a, b) => a.motion.y - b.motion.y || a.resident.plot - b.resident.plot);
     for (const { resident, motion } of entries) {
-      const image = this.sprites[resident.sprite];
+      const sprite = residentSprite(resident, motion);
+      const image = this.sprites[sprite];
       if (!isReady(image)) continue;
-      if (!this.isVisible(motion.x, motion.y, resident.width, resident.height)) continue;
+      const size = sprite === "walking" ? spriteSize(sprite) : resident;
+      if (!this.isVisible(motion.x, motion.y, size.width, size.height)) continue;
       const phase = this.phases.get(resident.paneId) ??
         this.phases.set(resident.paneId, residentPhase(resident.paneId)).get(resident.paneId)!;
       const pose = residentPose(resident.status, this.time, phase, motion);
@@ -568,7 +574,7 @@ export class ResortRenderer {
       ctx.translate(motion.x + pose.dx, motion.y + pose.dy);
       if (pose.rotation) ctx.rotate(pose.rotation);
       ctx.scale(pose.flip, 1);
-      ctx.drawImage(image, -resident.width / 2, -resident.height / 2, resident.width, resident.height);
+      ctx.drawImage(image, -size.width / 2, -size.height / 2, size.width, size.height);
       ctx.restore();
     }
     let highlightedResident: PlacedResident | null = null;
