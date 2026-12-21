@@ -119,6 +119,25 @@ test("all-blocked and all-done stay distinct and in their zones from 1 through 2
   }
 });
 
+test("24 blocked and 24 done together keep separate slots in their zones", () => {
+  for (const [blocked, done] of [[24, 24], [12, 24], [24, 12], [1, 24], [24, 1]] as const) {
+    const layout = layoutResort(
+      Array.from({ length: blocked + done }, (_, index) => ({
+        paneId: `pane-${index}`,
+        plot: index,
+        status: (index < blocked ? "blocked" : "done") as AgentStatus,
+      })),
+    );
+    assertDistinct(`blocked ${blocked} + done ${done}`, layout.residents);
+    const bottom = gridBottom(layout.rows);
+    for (const resident of layout.residents) {
+      assert.ok(resident.y - resident.height / 2 >= bottom);
+      assert.ok(resident.y + resident.height / 2 <= layout.height);
+      if (resident.status === "done") assert.ok(resident.y > bottom + PLAZA_HEIGHT);
+    }
+  }
+});
+
 test("rows extend upward while lobby and beach anchors stay fixed from the bottom", () => {
   const two = layoutResort(residents(Array(10).fill("working")));
   const three = layoutResort(residents(Array(15).fill("working")));

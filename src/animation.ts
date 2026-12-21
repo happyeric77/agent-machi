@@ -9,6 +9,7 @@ import {
   ROW_GAP,
   WORLD_WIDTH,
   gridBottom,
+  spriteSize,
   type AgentStatus,
   type PlacedResident,
   type ResortLayout,
@@ -297,6 +298,7 @@ export function retargetMotion(
 }
 
 const routeGeometry = new WeakMap<Map<string, ResidentMotion>, string>();
+const motionPeers = new WeakMap<ResidentMotion, ResidentMotion[]>();
 
 function layoutGeometryKey(layout: ResortLayout): string {
   return `${layout.rows}:${layout.width}:${layout.height}:${layout.cells.length}`;
@@ -322,9 +324,138 @@ export function syncMotions(
   for (const paneId of [...motions.keys()]) {
     if (!seen.has(paneId)) motions.delete(paneId);
   }
+  const peers = [...motions.values()];
+  for (const motion of peers) motionPeers.set(motion, peers);
 }
 
-export function advanceMotion(motion: ResidentMotion, dt: number): void {
+function walkingSize(motion: ResidentMotion): { width: number; height: number } {
+  const walk = spriteSize("walking");
+  const height = motion.placed.height;
+  return { width: walk.width * (height / walk.height), height };
+}
+
+function motionBox(motion: ResidentMotion): { width: number; height: number } {
+  if (motion.walking) return walkingSize(motion);
+  return { width: motion.placed.width, height: motion.placed.height };
+}
+
+const POSE_PAD_X = 2;
+const POSE_PAD_Y = 3;
+
+function backwardPenalty(motion: ResidentMotion, vx: number, vy: number): number {
+  if (!motion.walking) return 0;
+  const target = motion.route[motion.next];
+  if (!target) return 0;
+  const tx = target.x - motion.x;
+  const ty = target.y - motion.y;
+  const dot = vx * tx + vy * ty;
+  return dot < -1e-6 ? 1 : 0;
+}
+
+function separatePair(a: ResidentMotion, b: ResidentMotion): boolean {
+  const aSize = motionBox(a);
+  const bSize = motionBox(b);
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const overlapX = (aSize.width + bSize.width) / 2 + POSE_PAD_X * 2 - Math.abs(dx);
+  const overlapY = (aSize.height + bSize.height) / 2 + POSE_PAD_Y * 2 - Math.abs(dy);
+  if (overlapX <= 0 || overlapY <= 0) return false;
+  const signX = dx === 0 ? 1 : Math.sign(dx);
+  const signY = dy === 0 ? 1 : Math.sign(dy);
+  const penaltyX = backwardPenalty(a, -signX, 0) + backwardPenalty(b, signX, 0);
+  const penaltyY = backwardPenalty(a, 0, -signY) + backwardPenalty(b, 0, signY);
+  const pushX = penaltyX !== penaltyY ? penaltyX < penaltyY : overlapX < overlapY;
+  const amount = pushX ? overlapX : overlapY;
+  const sign = pushX ? signX : signY;
+  const ax = pushX ? -sign : 0;
+  const ay = pushX ? 0 : -sign;
+  if (a.walking && b.walking) {
+    const half = amount / 2;
+    a.x += ax * half;
+    a.y += ay * half;
+    b.x -= ax * half;
+    b.y -= ay * half;
+  } else if (a.walking) {
+    a.x += ax * amount;
+    a.y += ay * amount;
+  } else {
+    b.x -= ax * amount;
+    b.y -= ay * amount;
+  }
+  return true;
+}
+
+function overlapsOther(
+  motion: ResidentMotion, x: number, y: number, others: ResidentMotion[],
+): boolean {
+  const size = motionBox(motion);
+  for (const other of others) {
+    if (other === motion) continue;
+    const otherSize = motionBox(other);
+    if (
+      Math.abs(x - other.x) < (size.width + otherSize.width) / 2 + POSE_PAD_X * 2 &&
+      Math.abs(y - other.y) < (size.height + otherSize.height) / 2 + POSE_PAD_Y * 2
+    ) return true;
+  }
+  return false;
+}
+
+function nearestFreeSpot(motion: ResidentMotion, others: ResidentMotion[]): void {
+  const size = motionBox(motion);
+  const startX = motion.x;
+  const startY = motion.y;
+  const step = 16;
+  const minX = size.width / 2 + POSE_PAD_X;
+  const maxX = WORLD_WIDTH - minX;
+  for (let ring = 1; ring <= 250; ring += 1) {
+    let best: Point | null = null;
+    let bestDistance = Infinity;
+    for (let dy = -ring; dy <= ring; dy += 1) {
+      for (let dx = -ring; dx <= ring; dx += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== ring) continue;
+        const x = Math.min(maxX, Math.max(minX, startX + dx * step));
+        const y = startY + dy * step;
+        if (overlapsOther(motion, x, y, others)) continue;
+        const distance = (x - startX) * (x - startX) + (y - startY) * (y - startY);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = { x, y };
+        }
+      }
+    }
+    if (best) {
+      motion.x = best.x;
+      motion.y = best.y;
+      return;
+    }
+  }
+}
+
+function separateList(list: ResidentMotion[]): void {
+  const maxPasses = Math.max(8, list.length * 2);
+  for (let pass = 0; pass < maxPasses; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < list.length; i += 1) {
+      for (let j = i + 1; j < list.length; j += 1) {
+        const a = list[i];
+        const b = list[j];
+        if (!a.walking && !b.walking) continue;
+        if (separatePair(a, b)) moved = true;
+      }
+    }
+    if (!moved) return;
+  }
+  for (const motion of list) {
+    if (!motion.walking || !overlapsOther(motion, motion.x, motion.y, list)) continue;
+    nearestFreeSpot(motion, list);
+  }
+}
+
+export function separateMotions(motions: Map<string, ResidentMotion>): void {
+  separateList([...motions.values()]);
+}
+
+function stepMotion(motion: ResidentMotion, dt: number): void {
   if (dt <= 0) return;
   if (motion.alpha < 1) motion.alpha = Math.min(1, motion.alpha + dt / FADE_SECONDS);
   if (!motion.walking) return;
@@ -335,6 +466,10 @@ export function advanceMotion(motion: ResidentMotion, dt: number): void {
     const dy = target.y - motion.y;
     const distance = Math.hypot(dx, dy);
     if (distance <= 1e-6) {
+      motion.next += 1;
+      continue;
+    }
+    if (distance <= WALK_STRIDE / 2 && motion.next < motion.route.length - 1) {
       motion.next += 1;
       continue;
     }
@@ -358,6 +493,17 @@ export function advanceMotion(motion: ResidentMotion, dt: number): void {
     motion.x = motion.placed.x;
     motion.y = motion.placed.y;
   }
+}
+
+export function advanceMotion(motion: ResidentMotion, dt: number): void {
+  stepMotion(motion, dt);
+  const peers = motionPeers.get(motion);
+  if (dt > 0 && peers) separateList(peers);
+}
+
+export function advanceMotions(motions: Map<string, ResidentMotion>, dt: number): void {
+  for (const motion of motions.values()) stepMotion(motion, dt);
+  if (dt > 0) separateList([...motions.values()]);
 }
 
 export interface ResidentPose {

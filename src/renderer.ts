@@ -17,7 +17,7 @@ import umbrellaTeal from "../assets/resort/umbrella-teal.png";
 import umbrellaYellow from "../assets/resort/umbrella-yellow.png";
 import {
   FRAME_INTERVAL_MS,
-  advanceMotion,
+  advanceMotions,
   residentPhase,
   residentPose,
   residentSprite,
@@ -257,7 +257,7 @@ export class ResortRenderer {
     this.requestFrame();
   };
   private advance(dt: number): void {
-    for (const motion of this.motions.values()) advanceMotion(motion, dt);
+    advanceMotions(this.motions, dt);
   }
   private isVisible(x: number, y: number, width: number, height: number): boolean {
     const left = this.view.offsetX + (x - width / 2) * this.view.scale;
@@ -657,7 +657,10 @@ export class ResortRenderer {
       const sprite = residentSprite(resident, motion);
       const image = this.sprites[sprite];
       if (!isReady(image)) continue;
-      const size = sprite === "walking" ? spriteSize(sprite) : resident;
+      const walk = spriteSize("walking");
+      const size = sprite === "walking"
+        ? { width: walk.width * (resident.height / walk.height), height: resident.height }
+        : resident;
       if (!this.isVisible(motion.x, motion.y, size.width, size.height)) continue;
       const phase = this.phases.get(resident.paneId) ??
         this.phases.set(resident.paneId, residentPhase(resident.paneId)).get(resident.paneId)!;
