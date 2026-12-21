@@ -15,24 +15,30 @@ export interface BridgeEvent {
 export interface ResidentRecord extends AgentRow { plot: number; }
 export interface Resident { paneId: string; plot: number; status: AgentStatus; row: ResidentRecord; }
 
-export const TILE_WIDTH = 408;
-export const TILE_HEIGHT = 272;
-export const COLUMN_GAP = 72;
-export const ROW_GAP = 56;
+export const WORLD_WIDTH = 1280;
+export const HOUSE_WIDTH = 220;
+export const HOUSE_HEIGHT = 162;
+export const HOUSE_GAP_X = 34;
+export const HOUSE_MARGIN_X = 22;
+export const ROW_GAP = 20;
 export const COLS = 5;
-export const WORLD_WIDTH = TILE_WIDTH * COLS + COLUMN_GAP * (COLS - 1);
+export const TOP_MARGIN = 5;
 export const PLAZA_HEIGHT = (WORLD_WIDTH * 150) / 1024;
 export const BEACH_HEIGHT = (WORLD_WIDTH * 186) / 1024;
+export const BOTTOM_AREA = PLAZA_HEIGHT + BEACH_HEIGHT;
 
-export function villaGridHeight(rows: number): number {
-  return rows * TILE_HEIGHT + Math.max(0, rows - 1) * ROW_GAP;
+export function worldHeight(rows: number): number {
+  return TOP_MARGIN + rows * HOUSE_HEIGHT + Math.max(0, rows - 1) * ROW_GAP + BOTTOM_AREA;
+}
+export function gridBottom(rows: number): number {
+  return worldHeight(rows) - BOTTOM_AREA;
 }
 export const ROOF_COLORS = ["teal", "red", "yellow", "purple", "green"] as const;
 export type RoofColor = (typeof ROOF_COLORS)[number];
 export type SpriteName = "working" | "idle" | "blocked" | "done" | "unknown" | "walking";
 
 const VISIBLE_SOFT_LIMIT = 24;
-const BASE_SPRITE_HEIGHT = TILE_HEIGHT * 0.44;
+const BASE_SPRITE_HEIGHT = HOUSE_HEIGHT * 0.5;
 const SPRITE_ASPECT: Record<SpriteName, number> = {
   working: 224 / 256, idle: 256 / 239, blocked: 211 / 256,
   done: 242 / 256, unknown: 256 / 239, walking: 211 / 256,
@@ -41,13 +47,15 @@ const SPRITE_ASPECT: Record<SpriteName, number> = {
 export function spriteSize(sprite: SpriteName): { width: number; height: number } {
   return { width: BASE_SPRITE_HEIGHT * SPRITE_ASPECT[sprite], height: BASE_SPRITE_HEIGHT };
 }
-const DONE_DX = 520 / 3.5;
-const BLOCKED_DX = 84;
-const BLOCKED_DY = 66;
-const DONE_DY = 64;
-const WORKING_ANCHOR_X = 0.36;
-const IDLE_ANCHOR_X = 0.74;
-const RESIDENT_ANCHOR_Y = 0.62;
+const BLOCKED_DX = 104;
+const BLOCKED_DY = 44;
+const BLOCKED_ANCHOR_Y = 0.88 * PLAZA_HEIGHT;
+const DONE_DX = 96;
+const DONE_DY = 76;
+const DONE_ANCHOR_Y = 0.5 * BEACH_HEIGHT;
+const WORKING_ANCHOR_X = 0.45;
+const IDLE_ANCHOR_X = 0.78;
+const RESIDENT_ANCHOR_Y = 0.72;
 
 export function normalizeStatus(value: string): AgentStatus {
   return value === "idle" || value === "working" || value === "blocked" || value === "done"
@@ -94,12 +102,8 @@ let doneOrder: number[] | null = null;
 
 function blockedSlotOrder(): number[] {
   if (!blockedOrder) {
-    const points = Array.from({ length: 24 }, (_, i) => gridOffset(i, 6, 4, BLOCKED_DX, BLOCKED_DY));
-    let seed = 0;
-    for (let i = 1; i < points.length; i += 1) {
-      if (points[i].x ** 2 + points[i].y ** 2 < points[seed].x ** 2 + points[seed].y ** 2 - 1e-9) seed = i;
-    }
-    blockedOrder = farthestOrder(points, [seed]);
+    const points = Array.from({ length: 25 }, (_, i) => gridOffset(i, 5, 5, BLOCKED_DX, BLOCKED_DY));
+    blockedOrder = farthestOrder(points, [12]);
   }
   return blockedOrder;
 }
@@ -107,7 +111,7 @@ function blockedSlotOrder(): number[] {
 function doneSlotOrder(): number[] {
   if (!doneOrder) {
     const points = Array.from({ length: 24 }, (_, i) => gridOffset(i, 12, 2, DONE_DX, DONE_DY));
-    doneOrder = farthestOrder(points, [2, 9]);
+    doneOrder = farthestOrder(points, [14, 9]);
   }
   return doneOrder;
 }
@@ -186,14 +190,14 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
   const rows = compact
     ? Math.max(2, Math.ceil(sorted.length / COLS))
     : Math.max(2, Math.ceil((maxPlot + 1) / COLS));
-  const villaBottom = villaGridHeight(rows);
-  const height = villaBottom + PLAZA_HEIGHT + BEACH_HEIGHT;
+  const height = worldHeight(rows);
+  const bottom = height - BOTTOM_AREA;
   const blockedCount = sorted.filter((resident) => normalizeStatus(resident.status) === "blocked").length;
   const doneCount = sorted.filter((resident) => normalizeStatus(resident.status) === "done").length;
-  const blockedPlan = destinationGrid(blockedCount, 6, 4, BLOCKED_DX, BLOCKED_DY, blockedSlotOrder(), [0]);
-  const donePlan = destinationGrid(doneCount, 12, 2, DONE_DX, DONE_DY, doneSlotOrder(), [2, 9]);
-  const blockedH = destinationHeight(blockedCount, blockedPlan, 0.45 * PLAZA_HEIGHT, PLAZA_HEIGHT, SPRITE_ASPECT.blocked);
-  const doneH = destinationHeight(doneCount, donePlan, 0.82 * BEACH_HEIGHT, BEACH_HEIGHT, SPRITE_ASPECT.done);
+  const blockedPlan = destinationGrid(blockedCount, 5, 5, BLOCKED_DX, BLOCKED_DY, blockedSlotOrder(), [12]);
+  const donePlan = destinationGrid(doneCount, 12, 2, DONE_DX, DONE_DY, doneSlotOrder(), [14, 9]);
+  const blockedH = destinationHeight(blockedCount, blockedPlan, BLOCKED_ANCHOR_Y, BOTTOM_AREA, SPRITE_ASPECT.blocked);
+  const doneH = destinationHeight(doneCount, donePlan, DONE_ANCHOR_Y, BEACH_HEIGHT, SPRITE_ASPECT.done);
   const cells: LayoutCell[] = [];
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < COLS; col += 1) {
@@ -201,10 +205,10 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
       cells.push({
         row,
         col,
-        x: col * (TILE_WIDTH + COLUMN_GAP),
-        y: row * (TILE_HEIGHT + ROW_GAP),
-        width: TILE_WIDTH,
-        height: TILE_HEIGHT,
+        x: HOUSE_MARGIN_X + col * (HOUSE_WIDTH + HOUSE_GAP_X),
+        y: bottom - (row + 1) * HOUSE_HEIGHT - row * ROW_GAP,
+        width: HOUSE_WIDTH,
+        height: HOUSE_HEIGHT,
         color: ROOF_COLORS[index % ROOF_COLORS.length],
       });
     }
@@ -216,22 +220,22 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
     const cellIndex = compact ? sortedIndex : resident.plot;
     const cellRow = Math.floor(cellIndex / COLS);
     const cellCol = cellIndex % COLS;
-    const cellX = cellCol * (TILE_WIDTH + COLUMN_GAP);
-    const cellY = cellRow * (TILE_HEIGHT + ROW_GAP);
+    const cellX = HOUSE_MARGIN_X + cellCol * (HOUSE_WIDTH + HOUSE_GAP_X);
+    const cellY = bottom - (cellRow + 1) * HOUSE_HEIGHT - cellRow * ROW_GAP;
     const roof = roofFor(resident.plot);
     if (cellIndex >= 0 && cellIndex < cells.length) cells[cellIndex].color = roof;
     if (status === "blocked") {
-      const point = destinationSlot(blockedPlan, blockedUsed++, villaBottom, 0.45 * PLAZA_HEIGHT);
+      const point = destinationSlot(blockedPlan, blockedUsed++, bottom, BLOCKED_ANCHOR_Y);
       return placed(resident, status, roof, cellIndex, "blocked", point.x, point.y, blockedH * SPRITE_ASPECT.blocked, blockedH);
     }
     if (status === "done") {
-      const point = destinationSlot(donePlan, doneUsed++, villaBottom + PLAZA_HEIGHT, 0.82 * BEACH_HEIGHT);
+      const point = destinationSlot(donePlan, doneUsed++, bottom + PLAZA_HEIGHT, DONE_ANCHOR_Y);
       return placed(resident, status, roof, cellIndex, "done", point.x, point.y, doneH * SPRITE_ASPECT.done, doneH);
     }
     const sprite: SpriteName = status === "working" ? "working" : status === "idle" ? "idle" : "unknown";
     const anchorX = status === "working" ? WORKING_ANCHOR_X : IDLE_ANCHOR_X;
     return placed(resident, status, roof, cellIndex, sprite,
-      cellX + anchorX * TILE_WIDTH, cellY + RESIDENT_ANCHOR_Y * TILE_HEIGHT,
+      cellX + anchorX * HOUSE_WIDTH, cellY + RESIDENT_ANCHOR_Y * HOUSE_HEIGHT,
       BASE_SPRITE_HEIGHT * SPRITE_ASPECT[sprite], BASE_SPRITE_HEIGHT);
   });
   return { width: WORLD_WIDTH, height, rows, compact, cells, residents };
@@ -254,7 +258,7 @@ export function defaultView(
       offsetY: (vh - worldH * scale) / 2,
     };
   }
-  const scale = Math.max(vw / worldW, vh / (4 * TILE_HEIGHT)) * 1.05;
+  const scale = Math.max(vw / worldW, vh / (4 * HOUSE_HEIGHT)) * 1.05;
   return { scale, offsetX: (vw - worldW * scale) / 2, offsetY: 0 };
 }
 
