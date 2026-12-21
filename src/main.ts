@@ -29,10 +29,11 @@ const bridgeUrl =
   params.get("bridge") ||
   (import.meta.env.DEV ? `http://${location.hostname}:8731` : location.origin);
 
+const interactive = !/^(0|off|disabled)$/i.test(params.get("interaction") ?? "");
 const state = new ResortState();
 new RosterPanel(state);
 new LogPanel(state, bridgeUrl);
-const renderer = new ResortRenderer(app, state, viewHint);
+const renderer = new ResortRenderer(app, state, viewHint, interactive);
 resetButton.addEventListener("click", () => renderer.resetView());
 startBridge(state, bridgeUrl, statusElement);
 
