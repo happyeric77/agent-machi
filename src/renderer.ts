@@ -1,21 +1,22 @@
-import beachStrip from "../assets/resort/beach-strip.png";
-import pathHorizontal from "../assets/resort/path-horizontal.png";
-import pathVertical from "../assets/resort/path-vertical.png";
-import plazaStrip from "../assets/resort/plaza-strip.png";
+import gardenBg from "../assets/resort/garden-bg.jpg";
+import houseGreen from "../assets/resort/house-green.png";
+import housePurple from "../assets/resort/house-purple.png";
+import houseRed from "../assets/resort/house-red.png";
+import houseTeal from "../assets/resort/house-teal.png";
+import houseYellow from "../assets/resort/house-yellow.png";
 import residentBlocked from "../assets/resort/resident-blocked.png";
 import residentDone from "../assets/resort/resident-done.png";
 import residentIdle from "../assets/resort/resident-idle.png";
 import residentUnknown from "../assets/resort/resident-unknown.png";
 import residentWalking from "../assets/resort/resident-walking.png";
 import residentWorking from "../assets/resort/resident-working.png";
-import villaGreen from "../assets/resort/villa-green.png";
-import villaPurple from "../assets/resort/villa-purple.png";
-import villaRed from "../assets/resort/villa-red.png";
-import villaTeal from "../assets/resort/villa-teal.png";
-import villaYellow from "../assets/resort/villa-yellow.png";
+import umbrellaGreen from "../assets/resort/umbrella-green.png";
+import umbrellaPurple from "../assets/resort/umbrella-purple.png";
+import umbrellaRed from "../assets/resort/umbrella-red.png";
+import umbrellaTeal from "../assets/resort/umbrella-teal.png";
+import umbrellaYellow from "../assets/resort/umbrella-yellow.png";
 import {
   FRAME_INTERVAL_MS,
-  WAVE_SPEED,
   advanceMotion,
   residentPhase,
   residentPose,
@@ -26,20 +27,14 @@ import {
 } from "./animation.ts";
 import { resolveDisplayName } from "./display.ts";
 import {
-  BEACH_HEIGHT,
-  COLUMN_GAP,
-  COLS,
-  PLAZA_HEIGHT,
-  ROW_GAP,
-  TILE_HEIGHT,
-  TILE_WIDTH,
+  BOTTOM_AREA,
+  ROOF_COLORS,
   WORLD_WIDTH,
   defaultView,
   focusView,
   layoutResort,
   panBy,
   spriteSize,
-  villaGridHeight,
   zoomAt,
   type PlacedResident,
   type ResortLayout,
@@ -50,12 +45,20 @@ import {
   type ViewState,
 } from "./resort.ts";
 
-const ROOF_URLS: Record<RoofColor, string> = {
-  teal: villaTeal,
-  red: villaRed,
-  yellow: villaYellow,
-  purple: villaPurple,
-  green: villaGreen,
+const HOUSE_URLS: Record<RoofColor, string> = {
+  teal: houseTeal,
+  red: houseRed,
+  yellow: houseYellow,
+  purple: housePurple,
+  green: houseGreen,
+};
+
+const UMBRELLA_URLS: Record<RoofColor, string> = {
+  teal: umbrellaTeal,
+  red: umbrellaRed,
+  yellow: umbrellaYellow,
+  purple: umbrellaPurple,
+  green: umbrellaGreen,
 };
 
 const SPRITE_URLS: Record<SpriteName, string> = {
@@ -67,7 +70,11 @@ const SPRITE_URLS: Record<SpriteName, string> = {
   walking: residentWalking,
 };
 
-function isReady(image: HTMLImageElement | undefined): image is HTMLImageElement {
+const UMBRELLA_W = 128;
+const UMBRELLA_H = 98;
+const BG_SPLIT_SRC_Y = 442;
+
+function isReady(image: HTMLImageElement | null | undefined): image is HTMLImageElement {
   return !!image && image.complete && image.naturalWidth > 0;
 }
 
@@ -78,17 +85,14 @@ function layoutKey(layout: ResortLayout): string {
 export class ResortRenderer {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly roofs: Partial<Record<RoofColor, HTMLImageElement>> = {};
+  private readonly houses: Partial<Record<RoofColor, HTMLImageElement>> = {};
+  private readonly umbrellas: Partial<Record<RoofColor, HTMLImageElement>> = {};
   private readonly sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
-  private readonly stripImages: {
-    plaza?: HTMLImageElement;
-    beach?: HTMLImageElement;
-    pathVertical?: HTMLImageElement;
-    pathHorizontal?: HTMLImageElement;
-  } = {};
+  private background: HTMLImageElement | null = null;
   private readyAssets = 0;
   private readonly totalAssets =
-    Object.keys(ROOF_URLS).length + Object.keys(SPRITE_URLS).length + 4;
+    Object.keys(HOUSE_URLS).length + Object.keys(UMBRELLA_URLS).length +
+    Object.keys(SPRITE_URLS).length + 1;
   private cssWidth = 1;
   private cssHeight = 1;
   private backingWidth = 1;
@@ -96,7 +100,6 @@ export class ResortRenderer {
   private readonly scene: HTMLCanvasElement;
   private readonly sceneCtx: CanvasRenderingContext2D;
   private backgroundDirty = true;
-  private waveTile: HTMLCanvasElement | null = null;
   private readonly motions = new Map<string, ResidentMotion>();
   private readonly phases = new Map<string, number>();
   private time = 0;
@@ -238,9 +241,14 @@ export class ResortRenderer {
       this.backgroundDirty = true;
       this.draw();
     };
-    for (const color of Object.keys(ROOF_URLS) as RoofColor[]) {
-      this.loadImage(ROOF_URLS[color], loaded, (image) => {
-        this.roofs[color] = image;
+    for (const color of Object.keys(HOUSE_URLS) as RoofColor[]) {
+      this.loadImage(HOUSE_URLS[color], loaded, (image) => {
+        this.houses[color] = image;
+      });
+    }
+    for (const color of Object.keys(UMBRELLA_URLS) as RoofColor[]) {
+      this.loadImage(UMBRELLA_URLS[color], loaded, (image) => {
+        this.umbrellas[color] = image;
       });
     }
     for (const sprite of Object.keys(SPRITE_URLS) as SpriteName[]) {
@@ -248,17 +256,8 @@ export class ResortRenderer {
         this.sprites[sprite] = image;
       });
     }
-    this.loadImage(plazaStrip, loaded, (image) => {
-      this.stripImages.plaza = image;
-    });
-    this.loadImage(beachStrip, loaded, (image) => {
-      this.stripImages.beach = image;
-    });
-    this.loadImage(pathVertical, loaded, (image) => {
-      this.stripImages.pathVertical = image;
-    });
-    this.loadImage(pathHorizontal, loaded, (image) => {
-      this.stripImages.pathHorizontal = image;
+    this.loadImage(gardenBg, loaded, (image) => {
+      this.background = image;
     });
   }
   private loadImage(
@@ -546,16 +545,12 @@ export class ResortRenderer {
       0,
       0,
     );
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     const layout = this.layout;
-    const villaBottom = villaGridHeight(layout.rows);
-    const plazaTop = villaBottom;
-    const beachTop = plazaTop + PLAZA_HEIGHT;
     const highlighted = this.state.getHighlighted();
     ctx.save();
     ctx.translate(this.view.offsetX, this.view.offsetY);
     ctx.scale(this.view.scale, this.view.scale);
-    this.drawWaves(beachTop);
     const entries = layout.residents
       .map((resident) => ({ resident, motion: this.motions.get(resident.paneId) }))
       .filter((entry): entry is { resident: PlacedResident; motion: ResidentMotion } => !!entry.motion)
@@ -640,96 +635,32 @@ export class ResortRenderer {
       0,
       0,
     );
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
     const layout = this.layout;
-    const villaBottom = villaGridHeight(layout.rows);
-    const plazaTop = villaBottom;
-    const beachTop = plazaTop + PLAZA_HEIGHT;
     ctx.save();
     ctx.translate(this.view.offsetX, this.view.offsetY);
     ctx.scale(this.view.scale, this.view.scale);
-    this.drawPaths(ctx, layout.rows, villaBottom);
+    const bg = this.background;
+    if (isReady(bg)) {
+      const topH = layout.height - BOTTOM_AREA;
+      const srcH = bg.naturalHeight;
+      const split = Math.min(BG_SPLIT_SRC_Y, srcH - 1);
+      ctx.drawImage(bg, 0, 0, bg.naturalWidth, split, 0, 0, WORLD_WIDTH, topH);
+      ctx.drawImage(bg, 0, split, bg.naturalWidth, srcH - split, 0, topH, WORLD_WIDTH, BOTTOM_AREA);
+    }
     for (const cell of layout.cells) {
-      const image = this.roofs[cell.color];
+      const image = this.houses[cell.color];
       if (isReady(image)) {
-        ctx.drawImage(image, cell.x, cell.y, TILE_WIDTH, TILE_HEIGHT);
+        ctx.drawImage(image, cell.x, cell.y, cell.width, cell.height);
       }
     }
-    if (isReady(this.stripImages.plaza)) {
-      ctx.drawImage(this.stripImages.plaza, 0, plazaTop, WORLD_WIDTH, PLAZA_HEIGHT);
-    }
-    if (isReady(this.stripImages.beach)) {
-      ctx.drawImage(this.stripImages.beach, 0, beachTop, WORLD_WIDTH, BEACH_HEIGHT);
+    for (let i = 0; i < ROOF_COLORS.length; i += 1) {
+      const image = this.umbrellas[ROOF_COLORS[i]];
+      if (isReady(image)) {
+        ctx.drawImage(image, 120 + i * 240, layout.height - 209, UMBRELLA_W, UMBRELLA_H);
+      }
     }
     ctx.restore();
     this.backgroundDirty = false;
-  }
-  private drawWaves(beachTop: number): void {
-    const beach = this.stripImages.beach;
-    if (!isReady(beach)) return;
-    if (!this.waveTile) {
-      const SW = 320;
-      const SH = 18;
-      const tile = document.createElement("canvas");
-      tile.width = SW * 2;
-      tile.height = SH;
-      const tileCtx = tile.getContext("2d");
-      if (!tileCtx) return;
-      tileCtx.imageSmoothingEnabled = false;
-      tileCtx.drawImage(beach, 150, 168, SW, SH, 0, 0, SW, SH);
-      tileCtx.save();
-      tileCtx.translate(SW * 2, 0);
-      tileCtx.scale(-1, 1);
-      tileCtx.drawImage(beach, 150, 168, SW, SH, 0, 0, SW, SH);
-      tileCtx.restore();
-      this.waveTile = tile;
-    }
-    const worldY = beachTop + (BEACH_HEIGHT * 168) / 186;
-    const worldH = (BEACH_HEIGHT * 18) / 186;
-    if (!this.isVisible(WORLD_WIDTH / 2, worldY + worldH / 2, WORLD_WIDTH, worldH)) return;
-    const tileWorldW = (WORLD_WIDTH * 640) / 1024;
-    const offset = (this.time * WAVE_SPEED) % tileWorldW;
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, worldY, WORLD_WIDTH, worldH);
-    ctx.clip();
-    for (let x = -offset; x < WORLD_WIDTH; x += tileWorldW) {
-      ctx.drawImage(this.waveTile, x, worldY, tileWorldW, worldH);
-    }
-    ctx.restore();
-  }
-
-  private drawPaths(ctx: CanvasRenderingContext2D, rows: number, villaBottom: number): void {
-    const horizontal = this.stripImages.pathHorizontal;
-    if (isReady(horizontal)) {
-      const size = ROW_GAP;
-      for (let row = 0; row < rows - 1; row += 1) {
-        const top = row * (TILE_HEIGHT + ROW_GAP) + TILE_HEIGHT;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, top, WORLD_WIDTH, ROW_GAP);
-        ctx.clip();
-        for (let x = 0; x < WORLD_WIDTH; x += size) {
-          ctx.drawImage(horizontal, 60, 0, 80, 80, x, top, size, size);
-        }
-        ctx.restore();
-      }
-    }
-    const vertical = this.stripImages.pathVertical;
-    if (isReady(vertical)) {
-      const size = COLUMN_GAP;
-      for (let col = 0; col < COLS - 1; col += 1) {
-        const left = col * (TILE_WIDTH + COLUMN_GAP) + TILE_WIDTH;
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(left, 0, COLUMN_GAP, villaBottom);
-        ctx.clip();
-        for (let y = 0; y < villaBottom; y += size) {
-          ctx.drawImage(vertical, 0, 60, 80, 80, left, y, size, size);
-        }
-        ctx.restore();
-      }
-    }
   }
 }

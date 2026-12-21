@@ -1,12 +1,14 @@
 import {
-  COLUMN_GAP,
+  BEACH_HEIGHT,
   COLS,
+  HOUSE_GAP_X,
+  HOUSE_HEIGHT,
+  HOUSE_MARGIN_X,
+  HOUSE_WIDTH,
   PLAZA_HEIGHT,
   ROW_GAP,
-  TILE_HEIGHT,
-  TILE_WIDTH,
   WORLD_WIDTH,
-  villaGridHeight,
+  gridBottom,
   type AgentStatus,
   type PlacedResident,
   type ResortLayout,
@@ -35,17 +37,17 @@ export interface RouteSpace {
 }
 
 export function routeSpace(rows: number): RouteSpace {
-  const villaBottom = villaGridHeight(rows);
+  const villaBottom = gridBottom(rows);
   return {
     villaBottom,
-    plazaY: villaBottom + 0.45 * PLAZA_HEIGHT,
+    plazaY: villaBottom + 0.88 * PLAZA_HEIGHT,
     beachTop: villaBottom + PLAZA_HEIGHT,
     centerX: WORLD_WIDTH / 2,
   };
 }
 
 function gapLaneX(gap: number): number {
-  return (gap + 1) * TILE_WIDTH + (gap + 0.5) * COLUMN_GAP;
+  return HOUSE_MARGIN_X + (gap + 1) * HOUSE_WIDTH + (gap + 0.5) * HOUSE_GAP_X;
 }
 
 export function laneForColumn(col: number): number {
@@ -75,8 +77,8 @@ function push(points: Point[], x: number, y: number): void {
 function horizontalLaneY(y: number, rows: number, villaBottom: number): number {
   let best = villaBottom;
   let distance = Math.abs(y - best);
-  for (let row = 0; row < rows - 1; row += 1) {
-    const lane = row * (TILE_HEIGHT + ROW_GAP) + TILE_HEIGHT + ROW_GAP / 2;
+  for (let k = 0; k < rows - 1; k += 1) {
+    const lane = villaBottom - HOUSE_HEIGHT - k * (HOUSE_HEIGHT + ROW_GAP) - ROW_GAP / 2;
     const next = Math.abs(y - lane);
     if (next < distance - 1e-6) {
       best = lane;
@@ -89,8 +91,8 @@ function horizontalLaneY(y: number, rows: number, villaBottom: number): number {
 function tileIndexAt(point: Point, layout: ResortLayout): number | undefined {
   const index = layout.cells.findIndex(
     (cell) =>
-      point.x > cell.x && point.x < cell.x + TILE_WIDTH &&
-      point.y > cell.y && point.y < cell.y + TILE_HEIGHT,
+      point.x > cell.x && point.x < cell.x + HOUSE_WIDTH &&
+      point.y > cell.y && point.y < cell.y + HOUSE_HEIGHT,
   );
   return index < 0 ? undefined : index;
 }
@@ -113,7 +115,7 @@ function escapeToPlaza(
     if (cellIndex !== undefined) {
       if (allowedSourceCell !== undefined && cellIndex !== allowedSourceCell) return null;
       const cell = layout.cells[cellIndex];
-      current = { x: cell.x + TILE_WIDTH / 2, y: cell.y + TILE_HEIGHT };
+      current = { x: cell.x + HOUSE_WIDTH / 2, y: cell.y + HOUSE_HEIGHT };
       push(points, current.x, current.y);
     }
     const laneX = nearestLaneX(current.x);
@@ -161,9 +163,9 @@ function appendDestination(
   }
   const cell = layout.cells[dest.cellIndex];
   const laneX = laneForColumn(cell.col);
-  const doorX = cell.x + TILE_WIDTH / 2;
-  const doorY = cell.y + TILE_HEIGHT;
-  const laneY = cell.row < layout.rows - 1 ? doorY + ROW_GAP / 2 : space.villaBottom;
+  const doorX = cell.x + HOUSE_WIDTH / 2;
+  const doorY = cell.y + HOUSE_HEIGHT;
+  const laneY = cell.row === 0 ? space.villaBottom : doorY + ROW_GAP / 2;
   push(points, laneX, space.plazaY);
   push(points, laneX, laneY);
   push(points, doorX, laneY);
@@ -191,7 +193,7 @@ export function buildRoute(
       : undefined;
   if (dest.status !== "blocked" && dest.status !== "done" && !destCell) return null;
   if (destCell && tileAt(from, layout) === destCell) {
-    const door = { x: destCell.x + TILE_WIDTH / 2, y: destCell.y + TILE_HEIGHT };
+    const door = { x: destCell.x + HOUSE_WIDTH / 2, y: destCell.y + HOUSE_HEIGHT };
     const points: Point[] = [];
     if (Math.abs(from.x - door.x) > 0.01 || Math.abs(from.y - door.y) > 0.01) {
       push(points, door.x, door.y);
