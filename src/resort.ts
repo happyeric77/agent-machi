@@ -35,6 +35,13 @@ export function gridBottom(rows: number): number {
 }
 export const ROOF_COLORS = ["teal", "red", "yellow", "purple", "green"] as const;
 export type RoofColor = (typeof ROOF_COLORS)[number];
+export const ROOF_TINTS: Record<RoofColor, string> = {
+  teal: "#1fa8a0",
+  red: "#d34a42",
+  yellow: "#e5b32e",
+  purple: "#9257b8",
+  green: "#4d9f57",
+};
 export type SpriteName = "working" | "idle" | "blocked" | "done" | "unknown" | "walking";
 
 const VISIBLE_SOFT_LIMIT = 24;

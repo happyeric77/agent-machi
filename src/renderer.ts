@@ -26,7 +26,7 @@ import {
   type ResidentMotion,
 } from "./animation.ts";
 import { lampPoints, nightAmount, nightTintAlpha } from "./daynight.ts";
-import { resolveDisplayName } from "./display.ts";
+import { resolveDisplayName, truncateLabel } from "./display.ts";
 import {
   DetailCard,
   Minimap,
@@ -39,6 +39,7 @@ import {
   BOTTOM_AREA,
   HOUSE_WIDTH,
   ROOF_COLORS,
+  ROOF_TINTS,
   WORLD_WIDTH,
   defaultView,
   focusView,
@@ -98,6 +99,7 @@ export class ResortRenderer {
   private readonly houses: Partial<Record<RoofColor, HTMLImageElement>> = {};
   private readonly umbrellas: Partial<Record<RoofColor, HTMLImageElement>> = {};
   private readonly sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
+  private readonly tinted = new Map<string, HTMLCanvasElement>();
   private background: HTMLImageElement | null = null;
   private readyAssets = 0;
   private readonly totalAssets =
@@ -291,6 +293,65 @@ export class ResortRenderer {
     this.loadImage(gardenBg, loaded, (image) => {
       this.background = image;
     });
+  }
+  private tintedSprite(
+    sprite: SpriteName,
+    image: HTMLImageElement | undefined,
+    roof: RoofColor,
+  ): HTMLCanvasElement | HTMLImageElement | null {
+    if (!isReady(image)) return null;
+    const key = `${sprite}:${roof}`;
+    const cached = this.tinted.get(key);
+    if (cached) return cached;
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return image;
+    ctx.drawImage(image, 0, 0);
+    ctx.globalCompositeOperation = "source-atop";
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = ROOF_TINTS[roof];
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    this.tinted.set(key, canvas);
+    return canvas;
+  }
+  private drawLabels(
+    ctx: CanvasRenderingContext2D,
+    labels: { resident: PlacedResident; motion: ResidentMotion; height: number }[],
+    highlighted: string | null,
+  ): void {
+    if (labels.length === 0) return;
+    const names = new Map(
+      this.state.getRoster().map((row) => [row.pane_id, resolveDisplayName(row)]),
+    );
+    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    for (const { resident, motion, height } of labels) {
+      if (resident.paneId === highlighted) continue;
+      const raw = names.get(resident.paneId) ?? resident.paneId;
+      const name = truncateLabel(raw, 96, (text) => ctx.measureText(text).width);
+      const boxW = Math.ceil(ctx.measureText(name).width) + 8;
+      const boxH = 14;
+      const screenX = this.view.offsetX + motion.x * this.view.scale;
+      const screenY = this.view.offsetY + (motion.y - height / 2) * this.view.scale;
+      const left = Math.min(
+        Math.max(screenX - boxW / 2, 2),
+        Math.max(2, this.cssWidth - boxW - 2),
+      );
+      const top = Math.min(
+        Math.max(screenY - boxH - 3, 2),
+        Math.max(2, this.cssHeight - boxH - 2),
+      );
+      ctx.fillStyle = "rgba(18, 24, 22, 0.82)";
+      ctx.fillRect(left, top, boxW, boxH);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left + 0.5, top + 0.5, boxW - 1, boxH - 1);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillText(name, left + 4, top + boxH / 2 + 0.5);
+    }
   }
   private loadImage(
     url: string,
@@ -653,10 +714,11 @@ export class ResortRenderer {
       .map((resident) => ({ resident, motion: this.motions.get(resident.paneId) }))
       .filter((entry): entry is { resident: PlacedResident; motion: ResidentMotion } => !!entry.motion)
       .sort((a, b) => a.motion.y - b.motion.y || a.resident.plot - b.resident.plot);
+    const labels: { resident: PlacedResident; motion: ResidentMotion; height: number }[] = [];
     for (const { resident, motion } of entries) {
       const sprite = residentSprite(resident, motion);
-      const image = this.sprites[sprite];
-      if (!isReady(image)) continue;
+      const image = this.tintedSprite(sprite, this.sprites[sprite], resident.roof);
+      if (!image) continue;
       const walk = spriteSize("walking");
       const size = sprite === "walking"
         ? { width: walk.width * (resident.height / walk.height), height: resident.height }
@@ -672,6 +734,7 @@ export class ResortRenderer {
       ctx.scale(pose.flip, 1);
       ctx.drawImage(image, -size.width / 2, -size.height / 2, size.width, size.height);
       ctx.restore();
+      labels.push({ resident, motion, height: size.height });
     }
     let highlightedResident: PlacedResident | null = null;
     if (highlighted) {
@@ -694,6 +757,7 @@ export class ResortRenderer {
       }
     }
     ctx.restore();
+    this.drawLabels(ctx, labels, highlighted);
     if (highlightedResident) {
       const motion = this.motions.get(highlightedResident.paneId)!;
       const row = this.state.getRoster().find((entry) => entry.pane_id === highlightedResident!.paneId);

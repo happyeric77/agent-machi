@@ -12,3 +12,14 @@ export interface DisplayNameSource {
 export function resolveDisplayName(row: DisplayNameSource): string {
   return row.display_name || row.name || row.terminal_title_stripped || row.pane_id;
 }
+
+export function truncateLabel(
+  text: string,
+  maxWidth: number,
+  measure: (text: string) => number,
+): string {
+  if (measure(text) <= maxWidth) return text;
+  let end = text.length;
+  while (end > 0 && measure(`${text.slice(0, end).trimEnd()}…`) > maxWidth) end -= 1;
+  return end > 0 ? `${text.slice(0, end).trimEnd()}…` : "…";
+}
