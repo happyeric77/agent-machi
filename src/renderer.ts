@@ -25,9 +25,19 @@ import {
   syncMotions,
   type ResidentMotion,
 } from "./animation.ts";
+import { lampPoints, nightAmount, nightTintAlpha } from "./daynight.ts";
 import { resolveDisplayName } from "./display.ts";
 import {
+  DetailCard,
+  Minimap,
+  centerViewOn,
+  hitVillaCell,
+  pickResidentAt,
+  type PickTarget,
+} from "./interaction.ts";
+import {
   BOTTOM_AREA,
+  HOUSE_WIDTH,
   ROOF_COLORS,
   WORLD_WIDTH,
   defaultView,
@@ -118,10 +128,20 @@ export class ResortRenderer {
   private touchY = 0;
   private pinching = false;
   private pinchDistance = 0;
+  private downX = 0;
+  private downY = 0;
+  private moved = false;
+  private tapMoved = false;
+  private tapId: number | null = null;
+  private night = nightAmount(new Date());
+  private lastNightCheck = performance.now();
+  private readonly detailCard: DetailCard;
+  private readonly minimap: Minimap;
   constructor(
     parent: HTMLElement,
     private readonly state: ResortState,
     private readonly hint: HTMLElement | null = null,
+    private readonly interactive = true,
   ) {
     this.canvas = document.createElement("canvas");
     this.canvas.id = "resort-canvas";
@@ -139,6 +159,8 @@ export class ResortRenderer {
     this.sceneCtx = sceneCtx;
     this.layout = layoutResort(state.getResidents());
     syncMotions(this.motions, this.layout);
+    this.detailCard = new DetailCard(state);
+    this.minimap = new Minimap(interactive, (worldX, worldY) => this.centerOnWorld(worldX, worldY));
     this.loadImages();
     this.bindInput();
     state.onRosterChange(() => this.sync());
@@ -154,6 +176,7 @@ export class ResortRenderer {
           this.stopTimer();
         } else {
           this.lastFrameTime = 0;
+          this.minimap.update(this.layout, this.view, this.cssWidth, this.cssHeight);
           this.requestFrame();
         }
       }).observe(this.canvas);
@@ -197,6 +220,7 @@ export class ResortRenderer {
       return;
     }
     this.lastFrameTime = 0;
+    this.minimap.update(this.layout, this.view, this.cssWidth, this.cssHeight);
     this.requestFrame();
   }
   private requestFrame(): void {
@@ -220,6 +244,14 @@ export class ResortRenderer {
     const dt = Math.min(0.25, Math.max(0, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
     this.time += dt;
+    if (now - this.lastNightCheck >= 30000) {
+      this.lastNightCheck = now;
+      const nextNight = nightAmount(new Date());
+      if (Math.abs(nextNight - this.night) > 0.001) {
+        this.night = nextNight;
+        this.backgroundDirty = true;
+      }
+    }
     this.advance(dt);
     this.render();
     this.requestFrame();
@@ -386,8 +418,11 @@ export class ResortRenderer {
     canvas.addEventListener("mousedown", (event) => {
       if (event.button !== 0) return;
       this.dragging = true;
+      this.moved = false;
       this.dragX = event.clientX;
       this.dragY = event.clientY;
+      this.downX = event.clientX;
+      this.downY = event.clientY;
       canvas.classList.add("is-dragging");
       event.preventDefault();
     });
@@ -397,11 +432,17 @@ export class ResortRenderer {
       const dy = event.clientY - this.dragY;
       this.dragX = event.clientX;
       this.dragY = event.clientY;
+      if (Math.abs(event.clientX - this.downX) > 4 || Math.abs(event.clientY - this.downY) > 4) {
+        this.moved = true;
+      }
       this.pan(dx, dy);
     });
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", (event) => {
+      if (!this.dragging) return;
+      const wasClick = !this.moved;
       this.dragging = false;
       canvas.classList.remove("is-dragging");
+      if (wasClick) this.handleTap(event.clientX, event.clientY);
     });
     canvas.addEventListener(
       "wheel",
@@ -432,12 +473,18 @@ export class ResortRenderer {
         if (event.touches.length >= 2) {
           this.pinching = true;
           this.touchId = null;
+          this.tapId = null;
+          this.tapMoved = true;
           this.pinchDistance = this.distance(event.touches[0], event.touches[1]);
         } else if (event.touches[0]) {
           this.pinching = false;
           this.touchId = event.touches[0].identifier;
           this.touchX = event.touches[0].clientX;
           this.touchY = event.touches[0].clientY;
+          this.tapId = event.touches[0].identifier;
+          this.tapMoved = false;
+          this.downX = event.touches[0].clientX;
+          this.downY = event.touches[0].clientY;
         }
       },
       { passive: false },
@@ -447,6 +494,7 @@ export class ResortRenderer {
       (event) => {
         event.preventDefault();
         if (this.pinching && event.touches.length >= 2) {
+          this.tapMoved = true;
           const distance = this.distance(event.touches[0], event.touches[1]);
           const rect = canvas.getBoundingClientRect();
           const midX =
@@ -477,15 +525,23 @@ export class ResortRenderer {
         const dy = touch.clientY - this.touchY;
         this.touchX = touch.clientX;
         this.touchY = touch.clientY;
+        if (Math.abs(touch.clientX - this.downX) > 10 || Math.abs(touch.clientY - this.downY) > 10) {
+          this.tapMoved = true;
+        }
         this.pan(dx, dy);
       },
       { passive: false },
     );
     const touchEnd = (event: TouchEvent): void => {
       if (event.touches.length === 0) {
+        const wasTap =
+          event.type === "touchend" && !this.pinching && !this.tapMoved && this.tapId !== null;
+        const ended = event.changedTouches[0];
         this.pinching = false;
         this.touchId = null;
+        this.tapId = null;
         this.pinchDistance = 0;
+        if (wasTap && ended) this.handleTap(ended.clientX, ended.clientY);
       } else if (event.touches.length === 1) {
         this.pinching = false;
         this.touchId = event.touches[0].identifier;
@@ -497,6 +553,47 @@ export class ResortRenderer {
     };
     canvas.addEventListener("touchend", touchEnd);
     canvas.addEventListener("touchcancel", touchEnd);
+  }
+  private handleTap(clientX: number, clientY: number): void {
+    if (!this.interactive) return;
+    const rect = this.canvas.getBoundingClientRect();
+    const worldX = (clientX - rect.left - this.view.offsetX) / this.view.scale;
+    const worldY = (clientY - rect.top - this.view.offsetY) / this.view.scale;
+    const targets: PickTarget[] = this.layout.residents.map((resident) => {
+      const motion = this.motions.get(resident.paneId);
+      return {
+        paneId: resident.paneId,
+        x: motion ? motion.x : resident.x,
+        y: motion ? motion.y : resident.y,
+        width: resident.width,
+        height: resident.height,
+        cellIndex: resident.cellIndex,
+      };
+    });
+    let paneId = pickResidentAt(worldX, worldY, targets, 8 / this.view.scale);
+    if (!paneId) {
+      const cellIndex = hitVillaCell(worldX, worldY, this.layout.cells);
+      if (cellIndex !== null) {
+        const target = targets.find((entry) => entry.cellIndex === cellIndex);
+        paneId = target ? target.paneId : null;
+      }
+    }
+    if (paneId) this.detailCard.open(paneId, clientX, clientY);
+    else this.detailCard.close();
+  }
+  private centerOnWorld(worldX: number, worldY: number): void {
+    this.view = centerViewOn(
+      this.view,
+      worldX,
+      worldY,
+      this.cssWidth,
+      this.cssHeight,
+      this.layout.width,
+      this.layout.height,
+      this.layout.residents.length,
+    );
+    this.backgroundDirty = true;
+    this.draw();
   }
   private distance(a: Touch, b: Touch): number {
     const dx = a.clientX - b.clientX;
@@ -530,6 +627,7 @@ export class ResortRenderer {
       this.lastFrameTime = performance.now();
       this.render();
     }
+    this.minimap.update(this.layout, this.view, this.cssWidth, this.cssHeight);
     this.requestFrame();
   }
   private render(): void {
@@ -661,6 +759,29 @@ export class ResortRenderer {
       }
     }
     ctx.restore();
+    const night = this.night;
+    if (night > 0) {
+      ctx.fillStyle = `rgba(12, 20, 44, ${nightTintAlpha(night)})`;
+      ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
+      ctx.save();
+      ctx.translate(this.view.offsetX, this.view.offsetY);
+      ctx.scale(this.view.scale, this.view.scale);
+      const radius = HOUSE_WIDTH * 0.42;
+      for (const lamp of lampPoints(layout.cells)) {
+        const glow = ctx.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, radius);
+        glow.addColorStop(0, `rgba(255, 220, 140, ${0.55 * night})`);
+        glow.addColorStop(1, "rgba(255, 220, 140, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lamp.x, lamp.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = `rgba(255, 244, 200, ${0.95 * night})`;
+        ctx.beginPath();
+        ctx.arc(lamp.x, lamp.y, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
     this.backgroundDirty = false;
   }
 }
