@@ -198,11 +198,11 @@ test("two-frame walk pose alternates and fade alpha reaches one", () => {
   const resort = layout(["working"]);
   const motion = createMotion(resort.residents[0]);
   assert.equal(walkFrame(0), 0);
-  assert.equal(walkFrame(18), 1);
+  assert.equal(walkFrame(60), 1);
   motion.walking = true;
   motion.distance = 0;
   const frame0 = residentPose("working", 0, 0, motion);
-  motion.distance = 18;
+  motion.distance = 60;
   const frame1 = residentPose("working", 0, 0, motion);
   assert.notDeepEqual(
     { dx: frame0.dx, dy: frame0.dy },
@@ -261,7 +261,7 @@ test("layout geometry changes revalidate active routes after a new villa row app
   assert.equal(motion.walking, true);
   const oldPlazaY = villaGridHeight(second.rows) + 0.45 * PLAZA_HEIGHT;
   assert.equal(second.rows, 2);
-  advanceMotion(motion, 1);
+  advanceMotion(motion, 0.2);
   const beforeGeometry = { x: motion.x, y: motion.y };
 
   const third = layoutResort([

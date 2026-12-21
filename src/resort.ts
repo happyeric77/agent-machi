@@ -29,14 +29,18 @@ export function villaGridHeight(rows: number): number {
 }
 export const ROOF_COLORS = ["teal", "red", "yellow", "purple", "green"] as const;
 export type RoofColor = (typeof ROOF_COLORS)[number];
-export type SpriteName = "working" | "idle" | "blocked" | "done" | "unknown";
+export type SpriteName = "working" | "idle" | "blocked" | "done" | "unknown" | "walking";
 
 const VISIBLE_SOFT_LIMIT = 24;
 const BASE_SPRITE_HEIGHT = TILE_HEIGHT * 0.44;
 const SPRITE_ASPECT: Record<SpriteName, number> = {
   working: 224 / 256, idle: 256 / 239, blocked: 211 / 256,
-  done: 242 / 256, unknown: 256 / 239,
+  done: 242 / 256, unknown: 256 / 239, walking: 211 / 256,
 };
+
+export function spriteSize(sprite: SpriteName): { width: number; height: number } {
+  return { width: BASE_SPRITE_HEIGHT * SPRITE_ASPECT[sprite], height: BASE_SPRITE_HEIGHT };
+}
 const DONE_DX = 520 / 3.5;
 const BLOCKED_DX = 84;
 const BLOCKED_DY = 66;
