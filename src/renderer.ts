@@ -34,6 +34,7 @@ import {
   pickResidentAt,
   type PickTarget,
 } from "./interaction.ts";
+import { recolorSuit, suitMask } from "./recolor.ts";
 import {
   BOTTOM_AREA,
   HOUSE_WIDTH,
@@ -98,6 +99,7 @@ export class ResortRenderer {
   private readonly umbrellas: Partial<Record<RoofColor, HTMLImageElement>> = {};
   private readonly sprites: Partial<Record<SpriteName, HTMLImageElement>> = {};
   private readonly tinted = new Map<string, HTMLCanvasElement>();
+  private readonly masks = new Map<SpriteName, Uint8Array>();
   private background: HTMLImageElement | null = null;
   private readyAssets = 0;
   private readonly totalAssets =
@@ -297,10 +299,14 @@ export class ResortRenderer {
     const ctx = canvas.getContext("2d");
     if (!ctx) return image;
     ctx.drawImage(image, 0, 0);
-    ctx.globalCompositeOperation = "source-atop";
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    let mask = this.masks.get(sprite);
+    if (!mask) {
+      mask = suitMask(pixels);
+      this.masks.set(sprite, mask);
+    }
+    recolorSuit(pixels, color, mask);
+    ctx.putImageData(pixels, 0, 0);
     this.tinted.set(key, canvas);
     return canvas;
   }
