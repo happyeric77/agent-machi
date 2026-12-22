@@ -347,13 +347,19 @@ export class ResortRenderer {
         placed,
       );
       placed.push(box);
-      ctx.fillStyle = "rgba(18, 24, 22, 0.82)";
+      ctx.fillStyle = "rgba(18, 24, 22, 0.45)";
       ctx.fillRect(box.left, box.top, box.width, box.height);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.25)";
       ctx.lineWidth = 1;
       ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.width - 1, box.height - 1);
       ctx.fillStyle = "#ffffff";
+      ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+      ctx.shadowBlur = 2;
+      ctx.shadowOffsetY = 1;
       ctx.fillText(name, box.left + 4, box.top + box.height / 2 + 0.5);
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
     }
   }
   private loadImage(
