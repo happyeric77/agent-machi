@@ -39,7 +39,6 @@ import {
   BOTTOM_AREA,
   HOUSE_WIDTH,
   ROOF_COLORS,
-  ROOF_TINTS,
   WORLD_WIDTH,
   defaultView,
   focusView,
@@ -297,10 +296,10 @@ export class ResortRenderer {
   private tintedSprite(
     sprite: SpriteName,
     image: HTMLImageElement | undefined,
-    roof: RoofColor,
+    color: string,
   ): HTMLCanvasElement | HTMLImageElement | null {
     if (!isReady(image)) return null;
-    const key = `${sprite}:${roof}`;
+    const key = `${sprite}:${color}`;
     const cached = this.tinted.get(key);
     if (cached) return cached;
     const canvas = document.createElement("canvas");
@@ -311,7 +310,7 @@ export class ResortRenderer {
     ctx.drawImage(image, 0, 0);
     ctx.globalCompositeOperation = "source-atop";
     ctx.globalAlpha = 0.5;
-    ctx.fillStyle = ROOF_TINTS[roof];
+    ctx.fillStyle = color;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     this.tinted.set(key, canvas);
     return canvas;
@@ -717,7 +716,7 @@ export class ResortRenderer {
     const labels: { resident: PlacedResident; motion: ResidentMotion; height: number }[] = [];
     for (const { resident, motion } of entries) {
       const sprite = residentSprite(resident, motion);
-      const image = this.tintedSprite(sprite, this.sprites[sprite], resident.roof);
+      const image = this.tintedSprite(sprite, this.sprites[sprite], resident.color);
       if (!image) continue;
       const walk = spriteSize("walking");
       const size = sprite === "walking"

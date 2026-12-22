@@ -17,6 +17,7 @@ import {
   layoutResort,
   normalizeStatus,
   panBy,
+  residentColor,
   worldHeight,
   zoomAt,
   type AgentStatus,
@@ -264,5 +265,29 @@ test("empty resort keeps the two-row reference frame", () => {
   assert.equal(layout.residents.length, 0);
   for (let i = 0; i < layout.cells.length; i += 1) {
     assert.equal(layout.cells[i].color, ROOF_COLORS[i % 5]);
+  }
+});
+
+test("resident colors are deterministic by identity, readable, and unique for 24", () => {
+  const ids = Array.from({ length: 24 }, (_, index) => `pane-${index}`);
+  const colors = ids.map(residentColor);
+  assert.equal(new Set(colors).size, 24);
+  for (const color of colors) {
+    assert.match(color, /^hsl\([\d.]+ 58% 52%\)$/);
+    assert.equal(residentColor(ids[0]), colors[0]);
+  }
+  const first = layoutResort(ids.map((paneId, plot) => ({ paneId, plot, status: "working" as AgentStatus })));
+  const moved = layoutResort(ids.map((paneId, plot) => ({
+    paneId, plot: (plot + 7) % 24, status: "done" as AgentStatus,
+  })).reverse());
+  for (const paneId of ids) {
+    assert.equal(
+      moved.residents.find((resident) => resident.paneId === paneId)!.color,
+      residentColor(paneId),
+    );
+    assert.equal(
+      first.residents.find((resident) => resident.paneId === paneId)!.color,
+      residentColor(paneId),
+    );
   }
 });

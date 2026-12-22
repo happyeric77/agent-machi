@@ -42,6 +42,16 @@ export const ROOF_TINTS: Record<RoofColor, string> = {
   purple: "#9257b8",
   green: "#4d9f57",
 };
+const GOLDEN_ANGLE = 137.50776405003785;
+export function residentColor(paneId: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < paneId.length; i += 1) {
+    hash ^= paneId.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const hue = ((hash >>> 0) * GOLDEN_ANGLE) % 360;
+  return `hsl(${hue.toFixed(6)} 58% 52%)`;
+}
 export type SpriteName = "working" | "idle" | "blocked" | "done" | "unknown" | "walking";
 
 const VISIBLE_SOFT_LIMIT = 24;
@@ -155,7 +165,7 @@ export interface LayoutCell { row: number; col: number; x: number; y: number; wi
 
 export interface PlacedResident {
   paneId: string; plot: number; status: AgentStatus; sprite: SpriteName;
-  roof: RoofColor; cellIndex: number; x: number; y: number; width: number; height: number;
+  roof: RoofColor; color: string; cellIndex: number; x: number; y: number; width: number; height: number;
 }
 
 export interface ResortLayout {
@@ -164,7 +174,10 @@ export interface ResortLayout {
 }
 
 function placed(resident: LayoutInput, status: AgentStatus, roof: RoofColor, cellIndex: number, sprite: SpriteName, x: number, y: number, width: number, height: number): PlacedResident {
-  return { paneId: resident.paneId, plot: resident.plot, status, sprite, roof, cellIndex, x, y, width, height };
+  return {
+    paneId: resident.paneId, plot: resident.plot, status, sprite, roof,
+    color: residentColor(resident.paneId), cellIndex, x, y, width, height,
+  };
 }
 
 function roofFor(plot: number): RoofColor {
