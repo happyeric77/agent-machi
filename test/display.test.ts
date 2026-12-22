@@ -15,3 +15,13 @@ test("each roof color maps to a distinct tint", () => {
   assert.deepEqual(Object.keys(ROOF_TINTS), [...ROOF_COLORS]);
   assert.equal(new Set(Object.values(ROOF_TINTS)).size, ROOF_COLORS.length);
 });
+
+test("labels clamp inside the scene and avoid neighbors", async () => {
+  const { placeLabel } = await import("../src/display.ts");
+  const scene = { width: 200, height: 100 };
+  const first = placeLabel({ left: -20, top: -10, width: 80, height: 14 }, scene, []);
+  assert.deepEqual(first, { left: 2, top: 2, width: 80, height: 14 });
+  const second = placeLabel({ left: 2, top: 2, width: 80, height: 14 }, scene, [first]);
+  assert.notEqual(second.top, first.top);
+  assert.ok(second.top >= 2 && second.top + 14 <= 98);
+});

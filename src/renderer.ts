@@ -25,7 +25,7 @@ import {
   syncMotions,
   type ResidentMotion,
 } from "./animation.ts";
-import { resolveDisplayName, truncateLabel } from "./display.ts";
+import { placeLabel, resolveDisplayName, truncateLabel, type LabelBox } from "./display.ts";
 import {
   DetailCard,
   Minimap,
@@ -319,32 +319,41 @@ export class ResortRenderer {
     const names = new Map(
       this.state.getRoster().map((row) => [row.pane_id, resolveDisplayName(row)]),
     );
-    ctx.font = "600 10px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
+    const placed: LabelBox[] = [];
+    const maxWidth = Math.max(24, this.cssWidth - 8);
     for (const { resident, motion, height } of labels) {
       if (resident.paneId === highlighted) continue;
       const raw = names.get(resident.paneId) ?? resident.paneId;
-      const name = truncateLabel(raw, 96, (text) => ctx.measureText(text).width);
+      let fontSize = 10;
+      ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      let textWidth = ctx.measureText(raw).width;
+      if (textWidth + 8 > maxWidth) {
+        fontSize = Math.max(5, Math.floor((fontSize * maxWidth) / (textWidth + 8)));
+        ctx.font = `600 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        textWidth = ctx.measureText(raw).width;
+      }
+      const name = textWidth + 8 > maxWidth
+        ? truncateLabel(raw, maxWidth - 8, (text) => ctx.measureText(text).width)
+        : raw;
       const boxW = Math.ceil(ctx.measureText(name).width) + 8;
-      const boxH = 14;
+      const boxH = Math.max(12, fontSize + 4);
       const screenX = this.view.offsetX + motion.x * this.view.scale;
       const screenY = this.view.offsetY + (motion.y - height / 2) * this.view.scale;
-      const left = Math.min(
-        Math.max(screenX - boxW / 2, 2),
-        Math.max(2, this.cssWidth - boxW - 2),
+      const box = placeLabel(
+        { left: screenX - boxW / 2, top: screenY - boxH - 3, width: boxW, height: boxH },
+        { width: this.cssWidth, height: this.cssHeight },
+        placed,
       );
-      const top = Math.min(
-        Math.max(screenY - boxH - 3, 2),
-        Math.max(2, this.cssHeight - boxH - 2),
-      );
+      placed.push(box);
       ctx.fillStyle = "rgba(18, 24, 22, 0.82)";
-      ctx.fillRect(left, top, boxW, boxH);
+      ctx.fillRect(box.left, box.top, box.width, box.height);
       ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
       ctx.lineWidth = 1;
-      ctx.strokeRect(left + 0.5, top + 0.5, boxW - 1, boxH - 1);
+      ctx.strokeRect(box.left + 0.5, box.top + 0.5, box.width - 1, box.height - 1);
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(name, left + 4, top + boxH / 2 + 0.5);
+      ctx.fillText(name, box.left + 4, box.top + box.height / 2 + 0.5);
     }
   }
   private loadImage(
