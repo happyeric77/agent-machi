@@ -23,3 +23,42 @@ export function truncateLabel(
   while (end > 0 && measure(`${text.slice(0, end).trimEnd()}…`) > maxWidth) end -= 1;
   return end > 0 ? `${text.slice(0, end).trimEnd()}…` : "…";
 }
+
+export interface LabelBox {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+function overlaps(a: LabelBox, b: LabelBox): boolean {
+  return (
+    a.left < b.left + b.width &&
+    b.left < a.left + a.width &&
+    a.top < b.top + b.height &&
+    b.top < a.top + a.height
+  );
+}
+
+export function placeLabel(
+  desired: LabelBox,
+  scene: { width: number; height: number },
+  placed: LabelBox[],
+): LabelBox {
+  const clamp = (left: number, top: number): LabelBox => ({
+    left: Math.min(Math.max(left, 2), Math.max(2, scene.width - desired.width - 2)),
+    top: Math.min(Math.max(top, 2), Math.max(2, scene.height - desired.height - 2)),
+    width: desired.width,
+    height: desired.height,
+  });
+  const base = clamp(desired.left, desired.top);
+  if (!placed.some((box) => overlaps(base, box))) return base;
+  const step = desired.height + 2;
+  for (let i = 1; i <= placed.length; i += 1) {
+    for (const top of [base.top - step * i, base.top + step * i]) {
+      const candidate = clamp(desired.left, top);
+      if (!placed.some((box) => overlaps(candidate, box))) return candidate;
+    }
+  }
+  return base;
+}

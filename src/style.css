@@ -177,9 +177,8 @@ body {
 }
 
 .roster-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-weight: 600;
 }
 
@@ -240,9 +239,7 @@ body {
 }
 
 .log-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: #e8ede8;
 }
 
