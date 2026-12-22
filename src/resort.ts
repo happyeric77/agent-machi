@@ -115,6 +115,20 @@ function farthestOrder(points: Point[], seeds: number[]): number[] {
   return order;
 }
 
+function centerOutOrder(offsets: Point[]): number[] {
+  const center = (offsets.length - 1) / 2;
+  return offsets
+    .map((_, index) => index)
+    .sort((a, b) => {
+      const da = Math.abs(a - center);
+      const db = Math.abs(b - center);
+      const parity = (Math.floor(da) % 2) - (Math.floor(db) % 2);
+      if (parity !== 0) return parity;
+      if (da !== db) return da - db;
+      return a - b;
+    });
+}
+
 interface DestinationGrid { offsets: Point[]; order: number[]; }
 
 function destinationGrid(
@@ -201,6 +215,8 @@ export function layoutResort(input: LayoutInput[]): ResortLayout {
   const blockedPlan = destinationGrid(
     blockedCount, BLOCKED_COLS, SLOT_DX, (cols) => [Math.floor(cols / 2)],
   );
+  // Blocked residents wait around reception, not at the far plaza edges.
+  blockedPlan.order = centerOutOrder(blockedPlan.offsets);
   const donePlan = destinationGrid(doneCount, DONE_COLS, SLOT_DX, () => [5, 19]);
   const blockedH = destinationHeight(
     blockedCount, blockedPlan, blockedAnchor, 0, DESTINATION_SPLIT_Y, SPRITE_ASPECT.blocked,

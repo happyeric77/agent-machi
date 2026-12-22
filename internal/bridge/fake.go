@@ -47,6 +47,41 @@ func (b *Bridge) StartFake() {
 	}
 
 	switch b.cfg.FakeScenario {
+	case "showcase":
+		// Readable 52s state story for the demo recording: everyone works at
+		// a desk, three rest in hammocks, two wait at reception, three swim,
+		// then all return to work. Each phase holds for routes to finish.
+		crew := []*AgentRow{
+			makeAgent("fake:wren", strPtr("Wren")),
+			makeAgent("fake:taro", strPtr("Taro")),
+			makeAgent("fake:hiro", strPtr("Hiro")),
+			makeAgent("fake:ada", strPtr("Ada")),
+			makeAgent("fake:coco", strPtr("Coco")),
+			makeAgent("fake:pax", strPtr("Pax")),
+			makeAgent("fake:nori", strPtr("Nori")),
+			makeAgent("fake:opal", strPtr("Opal")),
+			makeAgent("fake:remy", strPtr("Remy")),
+		}
+		for _, row := range crew {
+			setFakeStatus(row, StatusWorking)
+		}
+		idle := crew[0:3]
+		blocked := crew[3:5]
+		done := crew[5:8]
+		for index, row := range idle {
+			at(time.Duration(8000+index*300)*time.Millisecond, row, StatusIdle)
+		}
+		for index, row := range blocked {
+			at(time.Duration(17000+index*400)*time.Millisecond, row, StatusBlocked)
+		}
+		for index, row := range done {
+			at(time.Duration(28000+index*400)*time.Millisecond, row, StatusDone)
+		}
+		for index, row := range append(append(append([]*AgentRow{}, idle...), blocked...), done...) {
+			at(time.Duration(40000+index*250)*time.Millisecond, row, StatusWorking)
+		}
+		return
+
 	case "signnames":
 		paneID := makeAgent("w7:p2", nil)
 		longName := makeAgent("fake:p-long", strPtr("Wakamiya Coffee Roaster"))

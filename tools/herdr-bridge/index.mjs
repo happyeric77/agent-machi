@@ -553,6 +553,35 @@ function startFake() {
     return;
   }
 
+  if (FAKE_SCENARIO === "showcase") {
+    // Readable 52s state story for the demo recording: everyone works at a
+    // desk, three rest in hammocks, two wait at reception, three swim, then
+    // all return to work. Each phase holds long enough for routes to finish.
+    const crew = [
+      makeAgent("fake:wren", "Wren"),
+      makeAgent("fake:taro", "Taro"),
+      makeAgent("fake:hiro", "Hiro"),
+      makeAgent("fake:ada", "Ada"),
+      makeAgent("fake:coco", "Coco"),
+      makeAgent("fake:pax", "Pax"),
+      makeAgent("fake:nori", "Nori"),
+      makeAgent("fake:opal", "Opal"),
+      makeAgent("fake:remy", "Remy"),
+    ];
+    for (const row of crew) setFakeStatus(row, "working");
+    const [wren, taro, hiro, ada, coco, pax, nori, opal] = crew;
+    const idle = [wren, taro, hiro];
+    const blocked = [ada, coco];
+    const done = [pax, nori, opal];
+    idle.forEach((row, index) => at(8000 + index * 300, row, "idle"));
+    blocked.forEach((row, index) => at(17000 + index * 400, row, "blocked"));
+    done.forEach((row, index) => at(28000 + index * 400, row, "done"));
+    [...idle, ...blocked, ...done].forEach((row, index) =>
+      at(40000 + index * 250, row, "working"),
+    );
+    return;
+  }
+
   if (FAKE_SCENARIO === "signnames") {
     // Two working residents: one has no name (sign falls back to pane_id),
     // one has a long name (font must shrink without overflowing the panel).
