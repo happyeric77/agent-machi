@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   FADE_SECONDS,
   WALK_SPEED,
+  WALK_STRIDE,
   advanceMotion,
   buildRoute,
   createMotion,
@@ -214,7 +215,8 @@ test("walk pose alternates, swimmers bob, hammocks sway, and workers stay still"
   assert.ok(Math.abs(unknownA.dx - unknownB.dx) > 0.1);
   assert.deepEqual(residentPose("working", 0.2, 0, worker), residentPose("working", 1.2, 0, worker));
   assert.equal(walkFrame(0), 0);
-  assert.equal(walkFrame(60), 1);
+  assert.equal(walkFrame(WALK_STRIDE), 1);
+  assert.equal(walkFrame(WALK_STRIDE * 2), 0);
   const motion = createMotion(resort.residents[2]);
   assert.equal(motion.alpha, 0);
   advanceMotion(motion, FADE_SECONDS);

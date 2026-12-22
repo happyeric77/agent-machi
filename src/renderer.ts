@@ -25,7 +25,6 @@ import {
   syncMotions,
   type ResidentMotion,
 } from "./animation.ts";
-import { lampPoints, nightAmount, nightTintAlpha } from "./daynight.ts";
 import { resolveDisplayName, truncateLabel } from "./display.ts";
 import {
   DetailCard,
@@ -134,8 +133,6 @@ export class ResortRenderer {
   private moved = false;
   private tapMoved = false;
   private tapId: number | null = null;
-  private night = nightAmount(new Date());
-  private lastNightCheck = performance.now();
   private readonly detailCard: DetailCard;
   private readonly minimap: Minimap;
   constructor(
@@ -245,14 +242,6 @@ export class ResortRenderer {
     const dt = Math.min(0.25, Math.max(0, (now - this.lastFrameTime) / 1000));
     this.lastFrameTime = now;
     this.time += dt;
-    if (now - this.lastNightCheck >= 30000) {
-      this.lastNightCheck = now;
-      const nextNight = nightAmount(new Date());
-      if (Math.abs(nextNight - this.night) > 0.001) {
-        this.night = nextNight;
-        this.backgroundDirty = true;
-      }
-    }
     this.advance(dt);
     this.render();
     this.requestFrame();
@@ -825,29 +814,6 @@ export class ResortRenderer {
       }
     }
     ctx.restore();
-    const night = this.night;
-    if (night > 0) {
-      ctx.fillStyle = `rgba(12, 20, 44, ${nightTintAlpha(night)})`;
-      ctx.fillRect(0, 0, this.cssWidth, this.cssHeight);
-      ctx.save();
-      ctx.translate(this.view.offsetX, this.view.offsetY);
-      ctx.scale(this.view.scale, this.view.scale);
-      const radius = HOUSE_WIDTH * 0.42;
-      for (const lamp of lampPoints(layout.cells)) {
-        const glow = ctx.createRadialGradient(lamp.x, lamp.y, 0, lamp.x, lamp.y, radius);
-        glow.addColorStop(0, `rgba(255, 220, 140, ${0.55 * night})`);
-        glow.addColorStop(1, "rgba(255, 220, 140, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(lamp.x, lamp.y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = `rgba(255, 244, 200, ${0.95 * night})`;
-        ctx.beginPath();
-        ctx.arc(lamp.x, lamp.y, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
     this.backgroundDirty = false;
   }
 }
