@@ -89,6 +89,16 @@ test("approved art direction geometry: houses in rows, lobby and beach fixed at 
   }
 });
 
+test("two blocked residents wait together at reception", () => {
+  const layout = layoutResort(residents(["working", "idle", "blocked", "blocked", "done"]));
+  const blocked = layout.residents.filter((resident) => resident.status === "blocked");
+  assert.equal(blocked.length, 2);
+  for (const resident of blocked) {
+    assert.ok(Math.abs(resident.x - WORLD_WIDTH / 2) < 100);
+    assert.equal(resident.height, 81);
+  }
+});
+
 test("all-blocked and all-done stay distinct and in their zones from 1 through 24", () => {
   for (const status of ["blocked", "done"] as const) {
     for (let count = 1; count <= 24; count += 1) {
