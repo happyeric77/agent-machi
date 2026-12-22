@@ -23,7 +23,7 @@ export interface Point {
 
 export const ANIMATION_FPS = 15;
 export const FRAME_INTERVAL_MS = 1000 / ANIMATION_FPS;
-export const WALK_SPEED = 900;
+export const WALK_SPEED = 300;
 export const WALK_STRIDE = WALK_SPEED / ANIMATION_FPS;
 export const FADE_SECONDS = 0.35;
 export const WAVE_SPEED = 48;

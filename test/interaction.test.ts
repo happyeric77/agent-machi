@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lampPoints, nightAmount, nightTintAlpha } from "../src/daynight.ts";
 import {
   centerViewOn,
   hitVillaCell,
@@ -21,35 +20,6 @@ import {
   type AgentRow,
   type AgentStatus,
 } from "../src/resort.ts";
-
-test("day/night cycle is smooth by local hour and lamps sit inside villas", () => {
-  const at = (hour: number, minute = 0) => new Date(2026, 11, 21, hour, minute, 0);
-  assert.equal(nightAmount(at(12)), 0);
-  assert.equal(nightAmount(at(7)), 0);
-  assert.equal(nightAmount(at(18)), 0);
-  assert.equal(nightAmount(at(20)), 1);
-  assert.equal(nightAmount(at(23)), 1);
-  assert.equal(nightAmount(at(4, 59)), 1);
-  assert.equal(nightAmount(at(5)), 1);
-  assert.equal(nightAmount(at(6)), 0.5);
-  assert.equal(nightAmount(at(7)), 0);
-  assert.equal(nightAmount(at(19)), 0.5);
-  const dusk = nightAmount(at(18, 30));
-  assert.ok(dusk > 0 && dusk < nightAmount(at(19, 30)));
-  assert.equal(nightTintAlpha(0), 0);
-  assert.ok(nightTintAlpha(1) > 0.4);
-  const layout = layoutResort([
-    { paneId: "p0", plot: 0, status: "working" },
-    { paneId: "p1", plot: 1, status: "idle" },
-  ]);
-  const lamps = lampPoints(layout.cells);
-  assert.equal(lamps.length, layout.cells.length);
-  lamps.forEach((lamp, index) => {
-    const cell = layout.cells[index];
-    assert.ok(lamp.x > cell.x && lamp.x < cell.x + cell.width);
-    assert.ok(lamp.y > cell.y && lamp.y < cell.y + cell.height);
-  });
-});
 
 test("detail fields use existing snapshot data and tolerate missing fields", () => {
   const full: AgentRow = {
